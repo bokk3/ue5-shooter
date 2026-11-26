@@ -14,7 +14,8 @@ param(
 $root = Split-Path -Parent $PSScriptRoot
 $uproject = Join-Path $root "NobleFermi.uproject"
 $editor = "D:\epuc\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe"
-$log = Join-Path $root "Saved\Logs\wearfit.log"
+# One log per run: a killed run can leave the previous log locked, and its "done" line would end the next run.
+$log = Join-Path $root ("Saved\Logs\wearfit_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".log")
 $shots = Join-Path $root "Saved\Screenshots\WearFit"
 Remove-Item $log -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $shots "*.png") -ErrorAction SilentlyContinue

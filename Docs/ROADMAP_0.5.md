@@ -162,9 +162,10 @@ The generated gear is rigid static meshes. Each piece attaches to one bone, with
   placement live. `-NFWearShots` (wrapped by `Scripts/fit_wearables.ps1`) captures 10 views (body and head, front,
   sides, back) with a key light to `Saved/Screenshots/WearFit`. Still to add: run, crouch and ADS poses.
 - [ ] **Fit the gear set:**
-  - [x] Helmet black/tan, Headset, Goggles, PlateCarrier, KneePads. They fit in the idle and rifle poses.
-  - [ ] AssaultBackpack, Radio, ElbowPads: placed roughly, need a close look.
-  - [ ] TacticalCap, ShootingGlasses, ChestRig, NVGs, GasMask: placed from estimates, not looked at yet.
+  - [x] Helmet black/tan, Headset, Goggles, PlateCarrier, KneePads, TacticalCap, ShootingGlasses, ChestRig,
+    AssaultBackpack, ElbowPads, NVG_QuadTube, GasMask. They fit in the idle and rifle poses (10-angle captures).
+  - [ ] NVG_Binocular uses the quad-tube placement and hasn't been looked at. The radio sits behind the backpack
+    when both are worn, so only its antenna shows.
   - [ ] Helmet pop on a headshot, with a worn helmet. The pop still uses the built-in helmet component.
 - [ ] **Clipping check.** Rigid torso gear on a bending spine will poke through in some poses. Attach to `spine_03`,
   allow some space between mesh and body, and check the extreme poses: full crouch, look up and down, sprint.

@@ -33,8 +33,8 @@ ITEMS = {
     "GasMask":              ("Head", "GasMask",              S.FACE,  "head", (9, 0, 5), (0, 0, 0), [S.EYES], None),
     # Torso
     "PlateCarrier":         ("Torso", "PlateCarrier",        S.TORSO, "spine_03", (2, 0, 13), (0, 0, 0), [], None),
-    "ChestRig":             ("Torso", "ChestRig",            S.TORSO, "spine_03", (12, 0, 4), (0, 0, 0), [], None),
-    "AssaultBackpack":      ("Torso", "AssaultBackpack",     S.BACK,  "spine_03", (-22, 0, 6), (0, 0, 0), [], None),
+    "ChestRig":             ("Torso", "ChestRig",            S.TORSO, "spine_03", (8, 0, 10), (0, 0, 0), [], None),
+    "AssaultBackpack":      ("Torso", "AssaultBackpack",     S.BACK,  "spine_03", (-17, 0, 6), (0, 0, 0), [], None),
     "Radio":                ("Torso", "Radio",               S.BACK_RADIO, "spine_03", (-16, -10, 14), (0, 0, 0), [], None),
     # Limbs: one definition per side, same mesh.
     "KneePad_L":            ("Limbs", "KneePad",  S.KNEE_L,  "calf_l", (8, 0, -2), (0, 0, 0), [], None),
