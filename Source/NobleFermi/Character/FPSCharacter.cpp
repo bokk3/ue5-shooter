@@ -53,6 +53,7 @@
 #include "Misc/Paths.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
 #include "TimerManager.h"
+#include "Character/FPSWearableComponent.h"
 
 namespace
 {
@@ -266,6 +267,13 @@ AFPSCharacter::AFPSCharacter(const FObjectInitializer& ObjectInitializer)
 	OperatorGearComponent = CreateDefaultSubobject<UFPSOperatorGearComponent>(TEXT("OperatorGearComponent"));
 	BeltGearComponent = CreateDefaultSubobject<UFPSBeltGearComponent>(TEXT("BeltGearComponent"));
 	BreathVaporComponent = CreateDefaultSubobject<UFPSBreathVaporComponent>(TEXT("BreathVaporComponent"));
+	WearableComponent = CreateDefaultSubobject<UFPSWearableComponent>(TEXT("WearableComponent"));
+	// Default kit until loadouts choose the gear (roadmap B2). Fitted in Scripts/create_wearables.py.
+	for (const TCHAR* Item : { TEXT("Helmet_HighCut_Tan"), TEXT("Headset"), TEXT("PlateCarrier"), TEXT("KneePad_L"), TEXT("KneePad_R") })
+	{
+		WearableComponent->DefaultWearables.Add(TSoftObjectPtr<UFPSWearableDefinition>(FSoftObjectPath(
+			FString::Printf(TEXT("/Game/NobleFermi/Wearables/DA_Wear_%s.DA_Wear_%s"), Item, Item))));
+	}
 	HUDWidgetClass = UFPSHUDWidget::StaticClass();
 
 	// Lyra Replicated Framework Architecture
@@ -680,6 +688,25 @@ void AFPSCharacter::SetupSampleLocomotionRig()
 	if (BallisticHelmetProcMesh) { BallisticHelmetProcMesh->SetVisibility(false); BallisticHelmetProcMesh->SetHiddenInGame(true); }
 	if (ChestCarrierMesh) { ChestCarrierMesh->SetVisibility(false); ChestCarrierMesh->SetHiddenInGame(true); }
 	AttachOperatorHelmet();
+	if (WearableComponent)
+	{
+		WearableComponent->RefreshAttachments();
+	}
+
+	// Weapons hitscan on the visibility channel. The sample Blueprint's own collision settings ignore it on both the
+	// capsule and the body, so nothing could shoot this character. The body (physics asset bodies, so the trace
+	// reports the bone for headshots) blocks it; the capsule stays out of it so it can't swallow a head or limb hit.
+	if (USkeletalMeshComponent* Body = GetMesh())
+	{
+		if (Body->GetCollisionEnabled() == ECollisionEnabled::NoCollision || Body->GetCollisionEnabled() == ECollisionEnabled::PhysicsOnly)
+		{
+			Body->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		}
+		Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	}
+	UE_LOG(LogTemp, Log, TEXT("[Locomotion] %s: body blocks weapon traces (visibility %d, physics asset %s)"), *GetName(),
+		GetMesh() ? (int32)GetMesh()->GetCollisionResponseToChannel(ECC_Visibility) : -1,
+		GetMesh() ? *GetNameSafe(GetMesh()->GetPhysicsAsset()) : TEXT("-"));
 
 	UE_LOG(LogTemp, Log, TEXT("[Locomotion] %s uses Game Animation Sample locomotion (mesh %s, anim %s)"),
 		*GetName(),
@@ -747,7 +774,8 @@ void AFPSCharacter::AttachOperatorHelmet()
 	USkeletalMeshComponent* MeshComp = GetMesh();
 	const USkeletalMesh* BodyMesh = MeshComp ? MeshComp->GetSkeletalMeshAsset() : nullptr;
 	UStaticMesh* HelmetAsset = OperatorHelmetMesh.IsNull() ? nullptr : OperatorHelmetMesh.LoadSynchronous();
-	if (!BallisticHelmetMesh || !BodyMesh || !HelmetAsset)
+	const bool bWearsHeadItem = WearableComponent && WearableComponent->IsSlotWorn(EFPSWearableSlot::Head);
+	if (!BallisticHelmetMesh || !BodyMesh || !HelmetAsset || bWearsHeadItem)
 	{
 		if (BallisticHelmetMesh) { BallisticHelmetMesh->SetVisibility(false); BallisticHelmetMesh->SetHiddenInGame(true); }
 		return;
@@ -3381,6 +3409,10 @@ void AFPSCharacter::RedeployOperator()
 	if (bUseSampleLocomotion)
 	{
 		AttachOperatorHelmet();
+	}
+	if (WearableComponent)
+	{
+		WearableComponent->RefreshAttachments();
 	}
 	if (EjectedPlateShardMesh)
 	{

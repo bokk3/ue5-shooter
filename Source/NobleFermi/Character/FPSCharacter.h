@@ -67,6 +67,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Effects")
 	TObjectPtr<class UFPSBreathVaporComponent> BreathVaporComponent;
 
+	/** Generated gear (helmets, carriers, pads...) pinned to bones; replicated. See UFPSWearableComponent. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
+	TObjectPtr<class UFPSWearableComponent> WearableComponent;
+
 	/** 3rd-Person Level IV Ceramic Plate Carrier Procedural Mesh attached to spine_03 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
 	TObjectPtr<UProceduralMeshComponent> PlateCarrierProcMesh;
