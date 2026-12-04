@@ -7,5 +7,4 @@ binding = "DB"
 database_name = "noble-fermi-db"
 database_id = "520b46f5-9548-40ae-bafa-e8f2f90fed0c"
 
-[vars]
-JWT_SECRET = "nf_jwt_secret_d8401f84b6f7c46912389a05b38"
+# JWT_SECRET is an encrypted Pages secret: wrangler pages secret put JWT_SECRET --project-name noble-fermi

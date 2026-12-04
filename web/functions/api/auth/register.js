@@ -8,7 +8,12 @@ import {
   handleOptions,
   generateSalt,
   hashPassword,
-  signJwt
+  signJwt,
+  generateVerificationCode,
+  clientIp,
+  rateLimit,
+  tooManyRequests,
+  serverError
 } from "../utils.js";
 
 export async function onRequestOptions() {
@@ -19,11 +24,10 @@ export async function onRequestPost(context) {
   try {
     const { request, env } = context;
 
-    if (!env.DB) {
-      return jsonResponse({
-        ok: false,
-        error: "D1 database binding 'DB' is not configured on this environment."
-      }, 500);
+    if (!env.DB) return serverError("Auth: DB binding missing", null);
+
+    if (!(await rateLimit(env, `register:ip:${clientIp(request)}`, 5, 3600))) {
+      return tooManyRequests();
     }
 
     let body;
@@ -60,10 +64,10 @@ export async function onRequestPost(context) {
       }, 400);
     }
 
-    if (!password || password.length < 6) {
+    if (!password || password.length < 8 || password.length > 256) {
       return jsonResponse({
         ok: false,
-        error: "Passkey must be at least 6 characters in length."
+        error: "Passkey must be at least 8 characters in length."
       }, 400);
     }
 
@@ -73,22 +77,17 @@ export async function onRequestPost(context) {
     ).bind(rawCallsign, rawEmail).first();
 
     if (existing) {
-      if (existing.callsign && existing.callsign.toLowerCase() === rawCallsign.toLowerCase()) {
-        return jsonResponse({
-          ok: false,
-          error: `Callsign '${rawCallsign}' is already claimed by an active operator.`
-        }, 409);
-      }
+      // One message for both cases, so the form cannot be used to test which emails exist.
       return jsonResponse({
         ok: false,
-        error: `Tactical email '${rawEmail}' is already enlisted.`
+        error: "That callsign or email is not available. Try another callsign, or sign in."
       }, 409);
     }
 
     // 3. Cryptographic salt & PBKDF2 hash (100,000 iterations) + 6-digit verification code
     const salt = generateSalt();
     const passwordHash = await hashPassword(password, salt);
-    const verificationCode = String(Math.floor(100000 + Math.random() * 900000));
+    const verificationCode = generateVerificationCode();
 
     const userId = crypto.randomUUID();
     const now = Math.floor(Date.now() / 1000);
@@ -161,10 +160,6 @@ export async function onRequestPost(context) {
     }, 201);
 
   } catch (err) {
-    console.error("Auth register error:", err);
-    return jsonResponse({
-      ok: false,
-      error: "Internal operator enlistment failure: " + (err.message || "Unknown error")
-    }, 500);
+    return serverError("Auth register error:", err);
   }
 }

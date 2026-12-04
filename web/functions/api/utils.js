@@ -3,30 +3,92 @@
 // Zero external npm dependencies — uses native WebCrypto SubtleCrypto APIs
 // =============================================================================
 
-export const DEFAULT_JWT_SECRET = "noble-fermi-tactical-secret-dev-key-cf98x-auth-system-token";
+// JWT_SECRET must be set as an encrypted Cloudflare Pages secret
+// (`wrangler pages secret put JWT_SECRET`). Never put it in wrangler.toml or the
+// source: without a configured secret, tokens are neither signed nor accepted.
+function requireJwtSecret(secret) {
+  if (typeof secret !== "string" || secret.length < 32) {
+    throw new Error("JWT_SECRET is not configured on this environment.");
+  }
+  return secret;
+}
 
-export const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With",
-  "Access-Control-Max-Age": "86400"
-};
+// CORS is handled in ./_middleware.js (allow-list of our own origins).
 
 export function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json",
-      ...CORS_HEADERS
+      "Cache-Control": "no-store"
     }
   });
 }
 
 export function handleOptions() {
-  return new Response(null, {
-    status: 204,
-    headers: CORS_HEADERS
-  });
+  return new Response(null, { status: 204 });
+}
+
+/** Generic 500: details go to the Cloudflare log, never to the client. */
+export function serverError(where, err) {
+  console.error(where, err);
+  return jsonResponse({ ok: false, error: "Service temporarily unavailable. Please try again." }, 500);
+}
+
+/** 6-digit code from the platform CSPRNG (rejection sampling, no modulo bias). */
+export function generateVerificationCode() {
+  const buf = new Uint32Array(1);
+  const limit = Math.floor(0x100000000 / 900000) * 900000;
+  do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+  return String(100000 + (buf[0] % 900000));
+}
+
+export function clientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || "unknown";
+}
+
+// -----------------------------------------------------------------------------
+// Rate limiting (fixed window, stored in D1)
+// -----------------------------------------------------------------------------
+let rateTableReady = null;
+function ensureRateTable(env) {
+  if (!rateTableReady) {
+    rateTableReady = env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)"
+    ).run().catch((e) => { rateTableReady = null; throw e; });
+  }
+  return rateTableReady;
+}
+
+/**
+ * Counts one hit for `key`. Returns true while the key is within `limit` hits per
+ * `windowSec` seconds, false once it is over (the caller answers 429).
+ */
+export async function rateLimit(env, key, limit, windowSec) {
+  await ensureRateTable(env);
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (key, count, reset_at) VALUES (?1, 1, ?2)
+     ON CONFLICT(key) DO UPDATE SET
+       count = CASE WHEN rate_limits.reset_at <= ?3 THEN 1 ELSE rate_limits.count + 1 END,
+       reset_at = CASE WHEN rate_limits.reset_at <= ?3 THEN ?2 ELSE rate_limits.reset_at END
+     RETURNING count`
+  ).bind(key, now + windowSec, now).first();
+  // Opportunistic cleanup of expired windows (about 1 in 50 requests)
+  if (Math.random() < 0.02) {
+    await env.DB.prepare("DELETE FROM rate_limits WHERE reset_at <= ?").bind(now).run();
+  }
+  return !row || row.count <= limit;
+}
+
+/** Resets a key, e.g. the per-account login counter after a successful login. */
+export async function clearRateLimit(env, key) {
+  await ensureRateTable(env);
+  await env.DB.prepare("DELETE FROM rate_limits WHERE key = ?").bind(key).run();
+}
+
+export function tooManyRequests() {
+  return jsonResponse({ ok: false, error: "Too many attempts. Please wait a few minutes and try again." }, 429);
 }
 
 export function bufferToHex(buffer) {
@@ -112,7 +174,7 @@ export function base64UrlDecode(str) {
 
 export async function signJwt(payload, secret) {
   const enc = new TextEncoder();
-  const secretKey = secret || DEFAULT_JWT_SECRET;
+  const secretKey = requireJwtSecret(secret);
   const header = { alg: "HS256", typ: "JWT" };
   const encodedHeader = base64UrlEncode(JSON.stringify(header));
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
@@ -139,7 +201,7 @@ export async function verifyJwt(token, secret) {
     const dataToVerify = `${headerB64}.${payloadB64}`;
 
     const enc = new TextEncoder();
-    const secretKey = secret || DEFAULT_JWT_SECRET;
+    const secretKey = requireJwtSecret(secret);
     const key = await crypto.subtle.importKey(
       "raw",
       enc.encode(secretKey),

@@ -8,7 +8,9 @@ import {
   jsonResponse,
   handleOptions,
   getBearerToken,
-  verifyJwt
+  verifyJwt,
+  generateVerificationCode,
+  serverError
 } from "../utils.js";
 
 export async function onRequestOptions() {
@@ -23,16 +25,11 @@ export async function onRequestPost(context) {
   return handleAuthMe(context);
 }
 
-async function handleAuthMe(context) {
+export async function handleAuthMe(context) {
   try {
     const { request, env } = context;
 
-    if (!env.DB) {
-      return jsonResponse({
-        ok: false,
-        error: "D1 database binding 'DB' is not configured on this environment."
-      }, 500);
-    }
+    if (!env.DB) return serverError("Auth: DB binding missing", null);
 
     const token = getBearerToken(request);
     if (!token) {
@@ -54,14 +51,22 @@ async function handleAuthMe(context) {
 
     // Look up user
     const user = await env.DB.prepare(
-      "SELECT id, callsign, email, created_at, last_login_at FROM users WHERE id = ? LIMIT 1"
+      "SELECT id, callsign, email, is_verified, verification_code, created_at, last_login_at FROM users WHERE id = ? LIMIT 1"
     ).bind(userId).first();
 
     if (!user) {
       return jsonResponse({
         ok: false,
-        error: "Operator account not found."
-      }, 404);
+        error: "Invalid or expired tactical session token."
+      }, 401);
+    }
+
+    let verificationCode = user.verification_code;
+    if (!verificationCode || verificationCode.length < 4) {
+      verificationCode = generateVerificationCode();
+      await env.DB.prepare(
+        "UPDATE users SET verification_code = ? WHERE id = ?"
+      ).bind(verificationCode, user.id).run();
     }
 
     // Look up profile
@@ -94,12 +99,17 @@ async function handleAuthMe(context) {
       };
     }
 
+    const isVerified = Boolean(user.is_verified);
+
     return jsonResponse({
       ok: true,
+      requires_verification: !isVerified,
       user: {
         id: user.id,
         callsign: user.callsign,
         email: user.email,
+        is_verified: isVerified,
+        verification_code: verificationCode,
         created_at: user.created_at,
         last_login_at: user.last_login_at
       },
@@ -107,10 +117,6 @@ async function handleAuthMe(context) {
     }, 200);
 
   } catch (err) {
-    console.error("Auth me error:", err);
-    return jsonResponse({
-      ok: false,
-      error: "Failed to verify operator token: " + (err.message || "Unknown error")
-    }, 500);
+    return serverError("Auth me error:", err);
   }
 }

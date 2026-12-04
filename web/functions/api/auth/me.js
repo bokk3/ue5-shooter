@@ -8,7 +8,9 @@ import {
   jsonResponse,
   handleOptions,
   getBearerToken,
-  verifyJwt
+  verifyJwt,
+  generateVerificationCode,
+  serverError
 } from "../utils.js";
 
 export async function onRequestOptions() {
@@ -27,12 +29,7 @@ export async function handleAuthMe(context) {
   try {
     const { request, env } = context;
 
-    if (!env.DB) {
-      return jsonResponse({
-        ok: false,
-        error: "D1 database binding 'DB' is not configured on this environment."
-      }, 500);
-    }
+    if (!env.DB) return serverError("Auth: DB binding missing", null);
 
     const token = getBearerToken(request);
     if (!token) {
@@ -60,13 +57,13 @@ export async function handleAuthMe(context) {
     if (!user) {
       return jsonResponse({
         ok: false,
-        error: "Operator account not found."
-      }, 404);
+        error: "Invalid or expired tactical session token."
+      }, 401);
     }
 
     let verificationCode = user.verification_code;
     if (!verificationCode || verificationCode.length < 4) {
-      verificationCode = String(Math.floor(100000 + Math.random() * 900000));
+      verificationCode = generateVerificationCode();
       await env.DB.prepare(
         "UPDATE users SET verification_code = ? WHERE id = ?"
       ).bind(verificationCode, user.id).run();
@@ -120,10 +117,6 @@ export async function handleAuthMe(context) {
     }, 200);
 
   } catch (err) {
-    console.error("Auth me error:", err);
-    return jsonResponse({
-      ok: false,
-      error: "Failed to verify operator token: " + (err.message || "Unknown error")
-    }, 500);
+    return serverError("Auth me error:", err);
   }
 }
