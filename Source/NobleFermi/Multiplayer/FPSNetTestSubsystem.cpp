@@ -24,7 +24,7 @@ namespace
 	// Reports, screenshots and exit, in game seconds after both players are in place. Game time (not wall time)
 	// so the schedule stays in step with the game when frames take seconds, as they do with two instances here.
 	struct FNetTestStep { float Time; const TCHAR* Report; const TCHAR* Shot; };
-	const FNetTestStep Steps[] = {
+	const FNetTestStep NetTestSteps[] = {
 		{ 0.5f,  TEXT("start"),                      TEXT("0_start") },
 		{ 6.0f,  TEXT("after the host's 3 shots"),   TEXT("1_after_host_volley") },
 		{ 10.0f, TEXT("after the client's 3 shots"), TEXT("2_after_client_volley") },
@@ -248,10 +248,10 @@ bool UFPSNetTestSubsystem::Tick(float DeltaTime)
 		}
 	}
 
-	constexpr int32 NumSteps = UE_ARRAY_COUNT(Steps);
-	while (NextStep < NumSteps && Elapsed >= Steps[NextStep].Time + ((!Steps[NextStep].Report && Role == ERole::Host) ? HostExitDelay : 0.0f))
+	constexpr int32 NumSteps = UE_ARRAY_COUNT(NetTestSteps);
+	while (NextStep < NumSteps && Elapsed >= NetTestSteps[NextStep].Time + ((!NetTestSteps[NextStep].Report && Role == ERole::Host) ? HostExitDelay : 0.0f))
 	{
-		const FNetTestStep& Step = Steps[NextStep++];
+		const FNetTestStep& Step = NetTestSteps[NextStep++];
 		if (!Step.Report)
 		{
 			UE_LOG(LogTemp, Log, TEXT("[NetTest] %s: done, exiting"), RoleName());

@@ -26,6 +26,7 @@
 #include "UI/FPSEscapeMenuWidget.h"
 #include "UI/FPSWeaponWheelWidget.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/PostProcessVolume.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -42,6 +43,9 @@
 #include "Engine/SkeletalMeshSocket.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Engine/DamageEvents.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "InputCoreTypes.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -168,7 +172,9 @@ AFPSCharacter::AFPSCharacter(const FObjectInitializer& ObjectInitializer)
 	FollowCamera->PostProcessSettings.bOverride_BloomMethod = true;
 	FollowCamera->PostProcessSettings.BloomMethod = EBloomMethod::BM_SOG;
 	FollowCamera->PostProcessSettings.bOverride_BloomIntensity = true;
-	FollowCamera->PostProcessSettings.BloomIntensity = 0.32f; // HARD CAP: Never exceed 0.40f
+	FollowCamera->PostProcessSettings.BloomIntensity = 0.40f; // HARD CAP: Never exceed 0.40f
+	FollowCamera->PostProcessSettings.bOverride_ColorContrast = true;
+	FollowCamera->PostProcessSettings.ColorContrast = FVector4(1.0, 1.0, 1.0, 1.06);
 	FollowCamera->PostProcessSettings.bOverride_BloomThreshold = true;
 	FollowCamera->PostProcessSettings.BloomThreshold = 1.35f; // CRITICAL: Desert sand/concrete reflections will NOT bloom
 
@@ -263,6 +269,8 @@ AFPSCharacter::AFPSCharacter(const FObjectInitializer& ObjectInitializer)
 	InventoryComponent->DefaultSecondaryClass = AFPSWeaponBase::StaticClass();
 	InventoryComponent->DefaultSidearmClass = AFPSWeaponBase::StaticClass();
 	EquipmentComponent = CreateDefaultSubobject<UFPSEquipmentComponent>(TEXT("EquipmentComponent"));
+	static ConstructorHelpers::FObjectFinder<USoundBase> EarRing(TEXT("/Game/NobleFermi/FX/S_Ear_Ring.S_Ear_Ring"));
+	EarRingSound = EarRing.Object;
 	BodyMechanicsComponent = CreateDefaultSubobject<UFPSBodyMechanicsComponent>(TEXT("BodyMechanicsComponent"));
 	OperatorGearComponent = CreateDefaultSubobject<UFPSOperatorGearComponent>(TEXT("OperatorGearComponent"));
 	BeltGearComponent = CreateDefaultSubobject<UFPSBeltGearComponent>(TEXT("BeltGearComponent"));
@@ -379,6 +387,14 @@ void AFPSCharacter::BeginPlay()
 	if (FollowCamera)
 	{
 		FollowCamera->SetFieldOfView(DefaultFOV);
+		for (TActorIterator<APostProcessVolume> It(GetWorld()); It; ++It)
+		{
+			if (It->bUnbound && It->Settings.bOverride_AutoExposureMethod && It->Settings.AutoExposureMethod == EAutoExposureMethod::AEM_Manual)
+			{
+				UseLevelExposure();
+				break;
+			}
+		}
 	}
 
 	if (HealthComponent)
@@ -688,6 +704,8 @@ void AFPSCharacter::SetupSampleLocomotionRig()
 	if (BallisticHelmetProcMesh) { BallisticHelmetProcMesh->SetVisibility(false); BallisticHelmetProcMesh->SetHiddenInGame(true); }
 	if (ChestCarrierMesh) { ChestCarrierMesh->SetVisibility(false); ChestCarrierMesh->SetHiddenInGame(true); }
 	AttachOperatorHelmet();
+	// -NFMilitia dresses the player as a guard, for the fitting pictures (Scripts/fit_wearables.ps1).
+	WearOutfit(FParse::Param(FCommandLine::Get(), TEXT("NFMilitia")) ? EFPSOperatorOutfit::Militia : Outfit);
 	if (WearableComponent)
 	{
 		WearableComponent->RefreshAttachments();
@@ -915,6 +933,14 @@ void AFPSCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		ActiveHUDWidget->RemoveFromParent();
 		ActiveHUDWidget = nullptr;
 	}
+	if (FlashLeft > 0.0f)
+	{
+		FlashLeft = 0.0f;
+		if (const APlayerController* PC = Cast<APlayerController>(GetController()); PC && PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->StopCameraFade();
+		}
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -1047,6 +1073,7 @@ void AFPSCharacter::Tick(float DeltaTime)
 	}
 
 	UpdatePhysicalArmorAndHelmetDebris(RealDeltaTime);
+	UpdateFlash(RealDeltaTime);
 
 	if (bIsTacticalBot)
 	{
@@ -1123,6 +1150,14 @@ void AFPSCharacter::Tick(float DeltaTime)
 			if (bUseSampleLocomotion && IsLocallyControlled())
 			{
 				KeepOnlyOperatorCameraActive();
+				if (CameraBoom && FollowCamera && !bIsDead)
+				{
+					// Aiming: the camera comes in over the shoulder and zooms.
+					const float Speed = bIsAiming ? 16.0f : 12.0f;
+					CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, bIsAiming ? SampleADSArmLength : SampleCameraArmLength, DeltaTime, Speed);
+					CameraBoom->SocketOffset = FMath::VInterpTo(CameraBoom->SocketOffset, bIsAiming ? SampleADSSocketOffset : SampleCameraSocketOffset, DeltaTime, Speed);
+					FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, bIsAiming ? ADSFOV : DefaultFOV, DeltaTime, Speed));
+				}
 				ApplyDebugCameraOrbit(CameraBoom, GetActorRotation().Yaw, true);
 			}
 			if (AFPSWeaponBase* Weapon = InventoryComponent->GetActiveWeapon(); Weapon && bUseSampleLocomotion)
@@ -2152,6 +2187,8 @@ void AFPSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	PlayerInputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AFPSCharacter::TriggerFermiEchoOrQuantumSwap);
 	PlayerInputComponent->BindAction(TEXT("Lethal"), IE_Pressed, this, &AFPSCharacter::StartCookingLethal);
 	PlayerInputComponent->BindAction(TEXT("Lethal"), IE_Released, this, &AFPSCharacter::ReleaseLethal);
+	PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, this, &AFPSCharacter::StartFlashbang);
+	PlayerInputComponent->BindKey(EKeys::T, IE_Released, this, &AFPSCharacter::ReleaseFlashbang);
 	PlayerInputComponent->BindAction(TEXT("ToggleOpticADS"), IE_Pressed, this, &AFPSCharacter::OnMiddleMouseButtonPressed);
 	PlayerInputComponent->BindAction(TEXT("ToggleOpticADS"), IE_Released, this, &AFPSCharacter::OnMiddleMouseButtonReleased);
 	PlayerInputComponent->BindKey(EKeys::MiddleMouseButton, IE_Pressed, this, &AFPSCharacter::OnMiddleMouseButtonPressed);
@@ -2540,6 +2577,80 @@ void AFPSCharacter::ReleaseLethal()
 	if (EquipmentComponent && EquipmentComponent->IsCookingFrag())
 	{
 		EquipmentComponent->ReleaseAndThrowLethal();
+	}
+}
+
+void AFPSCharacter::StartFlashbang()
+{
+	if (EquipmentComponent && !bIsDead)
+	{
+		EquipmentComponent->PrepareTactical();
+	}
+}
+
+void AFPSCharacter::ReleaseFlashbang()
+{
+	if (EquipmentComponent)
+	{
+		EquipmentComponent->ReleaseTactical();
+	}
+}
+
+void AFPSCharacter::Flash(float Seconds)
+{
+	if (Seconds < 0.15f || Seconds <= FlashLeft)
+	{
+		return;
+	}
+	FlashLeft = FlashTotal = Seconds;
+	if (bIsTacticalBot)
+	{
+		StopFire();
+	}
+	else if (IsLocallyControlled())
+	{
+		ClientFlash_Implementation(Seconds);
+	}
+	else
+	{
+		ClientFlash(Seconds);
+	}
+}
+
+void AFPSCharacter::ClientFlash_Implementation(float Seconds)
+{
+	FlashLeft = FlashTotal = Seconds;
+	if (EarRingSound)
+	{
+		UGameplayStatics::PlaySound2D(this, EarRingSound, FMath::Clamp(Seconds / 3.0f, 0.25f, 1.0f));
+	}
+}
+
+float AFPSCharacter::GetFlashAmount() const
+{
+	// All white for the first third, then the world comes back, slowly at first.
+	const float Left = FMath::Clamp(FlashLeft / FMath::Max(FlashTotal, 0.01f), 0.0f, 1.0f);
+	return FlashLeft > 0.0f ? FMath::SmoothStep(0.0f, 0.68f, Left) * FMath::Clamp(0.45f + FlashTotal * 0.4f, 0.0f, 1.0f) : 0.0f;
+}
+
+void AFPSCharacter::UpdateFlash(float DeltaTime)
+{
+	if (FlashLeft <= 0.0f)
+	{
+		return;
+	}
+	FlashLeft = bIsDead ? 0.0f : FMath::Max(0.0f, FlashLeft - DeltaTime);
+	if (!bIsTacticalBot && IsLocallyControlled())
+	{
+		if (const APlayerController* PC = Cast<APlayerController>(GetController()); PC && PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->SetManualCameraFade(GetFlashAmount(), FLinearColor(1.0f, 1.0f, 0.98f), false);
+		}
+		if (ActiveHUDWidget)
+		{
+			// No radar or crosshair to fall back on while you are blind.
+			ActiveHUDWidget->SetVisibility(GetFlashAmount() > 0.35f ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+		}
 	}
 }
 
@@ -3117,9 +3228,20 @@ bool AFPSCharacter::IsBaitedByDecoy() const
 	return bIsTacticalBot && !bIsDead && BaitedRemainingTimer > 0.0f && BaitedDecoyTarget.IsValid();
 }
 
+void AFPSCharacter::SetBotAimRotation(const FRotator& NewAim)
+{
+	BotAimRotation = NewAim.GetNormalized();
+	SetActorRotation(FRotator(0.0f, BotAimRotation.Yaw, 0.0f));
+}
+
 void AFPSCharacter::TickTacticalBotAI(float DeltaTime)
 {
-	if (!bIsTacticalBot || bIsDead) return;
+	if (!bIsTacticalBot || bIsDead || bHasExternalBotBrain) return;
+	if (IsFlashed())
+	{
+		StopFire();
+		return;
+	}
 
 	UWorld* World = GetWorld();
 	if (!World) return;
@@ -3316,14 +3438,45 @@ void AFPSCharacter::TickTacticalBotAI(float DeltaTime)
 	}
 }
 
+void AFPSCharacter::UseLevelExposure()
+{
+	// A camera's own settings win from every post process volume, so it has to leave these alone.
+	FPostProcessSettings& Settings = FollowCamera->PostProcessSettings;
+	Settings.bOverride_AutoExposureMethod = false;
+	Settings.bOverride_AutoExposureBias = false;
+	Settings.bOverride_AutoExposureApplyPhysicalCameraExposure = false;
+}
+
 void AFPSCharacter::SetFieldOfView(float NewFOV)
 {
 	DefaultFOV = FMath::Clamp(NewFOV, 75.0f, 110.0f);
 }
 
+void AFPSCharacter::WearOutfit(EFPSOperatorOutfit NewOutfit)
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	if (!bUseSampleLocomotion || !Body)
+	{
+		return;
+	}
+	const TCHAR* Path = NewOutfit == EFPSOperatorOutfit::Militia
+		? TEXT("/Game/NobleFermi/Characters/Outfit/MI_Outfit_Militia.MI_Outfit_Militia")
+		: TEXT("/Game/NobleFermi/Characters/Outfit/MI_Outfit_Combat.MI_Outfit_Combat");
+	UMaterialInterface* Cloth = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Cloth)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[Outfit] %s not found, %s keeps the plain body"), Path, *GetName());
+		return;
+	}
+	Outfit = NewOutfit;
+	Body->SetMaterial(0, Cloth);
+	SetOperatorCamo(LastCamoIndex);
+}
+
 void AFPSCharacter::SetOperatorCamo(uint8 CamoIndex)
 {
-	if (!GetMesh()) return;
+	LastCamoIndex = CamoIndex;
+	if (!GetMesh() || Outfit == EFPSOperatorOutfit::Militia) return;
 
 	UMaterialInstanceDynamic* BodyMID = Cast<UMaterialInstanceDynamic>(GetMesh()->GetMaterial(0));
 	if (!BodyMID)
@@ -3447,8 +3600,16 @@ float AFPSCharacter::TakeDamage(float DamageAmount, struct FDamageEvent const& D
 		FHitResult DummyHit;
 		DummyHit.ImpactPoint = GetActorLocation() + FVector(0.0f, 0.0f, 30.0f);
 		DummyHit.BoneName = NAME_None;
+		if (DamageEvent.IsOfType(FRadialDamageEvent::ClassID))
+		{
+			// Thrown away from the blast and a little up.
+			DummyHit.TraceStart = static_cast<const FRadialDamageEvent&>(DamageEvent).Origin;
+			DummyHit.TraceEnd = GetActorLocation() + FVector(0.0f, 0.0f, 90.0f);
+			bHitByBlast = true;
+		}
 		AActor* InstigatorPawn = EventInstigator ? EventInstigator->GetPawn() : DamageCauser;
 		HealthComponent->ApplyDamage(ActualDamage, InstigatorPawn, DummyHit);
+		bHitByBlast = bHitByBlast && bIsDead;
 	}
 	return ActualDamage;
 }

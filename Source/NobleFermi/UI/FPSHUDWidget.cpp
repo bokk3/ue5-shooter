@@ -1,4 +1,5 @@
 #include "UI/FPSHUDWidget.h"
+#include "Combat/FPSEquipmentComponent.h"
 #include "Map/FPSCoastalOperationsMapActor.h"
 #include "Kismet/GameplayStatics.h"
 #include "Character/FPSCharacter.h"
@@ -7,6 +8,7 @@
 #include "Inventory/FPSInventoryComponent.h"
 #include "Weapons/FPSWeaponBase.h"
 #include "Radar/FPSRadarSubsystem.h"
+#include "Mission/FPSMissionGameMode.h"
 #include "Economy/FPSEconomySubsystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -229,6 +231,13 @@ public:
 			DrawLine(ScreenW - Margin - CornerLen + VX * 0.3f, ScreenH - Margin + VY * 0.3f, ScreenW - Margin + VX * 0.3f, ScreenH - Margin + VY * 0.3f, LineThick, VisorFrameTint, 1);
 			DrawLine(ScreenW - Margin + VX * 0.3f, ScreenH - Margin - CornerLen + VY * 0.3f, ScreenW - Margin + VX * 0.3f, ScreenH - Margin + VY * 0.3f, LineThick, VisorFrameTint, 1);
 
+		}
+
+		// A mission shows its objective in that corner (UFPSMissionWidget), and has no contracts or sectors.
+		const AFPSMissionGameMode* Mission = OwningHUD->GetWorld() ? OwningHUD->GetWorld()->GetAuthGameMode<AFPSMissionGameMode>() : nullptr;
+		if (!Mission)
+		{
+			const float Margin = 18.0f * HUDScale;
 			// Top-Right Floating AR Telemetry Link (Frameless, Scaled 1.20x)
 			const float TeleW = 215.0f * HUDScale;
 			const float TeleH = 46.0f * HUDScale;
@@ -403,11 +412,20 @@ public:
 		const bool bIsCoastalOps = (ActiveTheaterIdx == 1);
 
 		// Objectives Definition (Flags A, B, C per Theater)
-		const struct { FVector Loc; const TCHAR* Name; FLinearColor Color; } Objectives[] = {
+		struct FObjective { FVector Loc; const TCHAR* Name; FLinearColor Color; };
+		TArray<FObjective, TInlineAllocator<3>> Objectives = {
 			{ bIsCoastalOps ? FVector(0.0f, 4000.0f, 15.0f)   : FVector(-1400.0f, -1000.0f, 175.0f), TEXT("A"), FLinearColor(0.0f, 0.90f, 1.0f, 0.95f) },
 			{ bIsCoastalOps ? FVector(0.0f, -500.0f, 425.0f)  : FVector(0.0f, 0.0f, 200.0f),         TEXT("B"), FLinearColor(1.0f, 0.70f, 0.0f, 0.95f) },
 			{ bIsCoastalOps ? FVector(0.0f, -5800.0f, 265.0f) : FVector(1400.0f, 1000.0f, 175.0f),   TEXT("C"), FLinearColor(0.0f, 0.95f, 0.78f, 0.95f) }
 		};
+		if (Mission)
+		{
+			Objectives.Reset();
+			if (Mission->GetView().bHasMarker)
+			{
+				Objectives.Add({ Mission->GetView().Marker, TEXT(""), FLinearColor(1.0f, 0.66f, 0.18f, 0.95f) });
+			}
+		}
 
 		for (const auto& Obj : Objectives)
 		{
@@ -596,7 +614,7 @@ public:
 			FLinearColor(0.0f, 0.16f, 0.22f, 0.30f), FLinearColor(0.0f, 0.08f, 0.12f, 0.0f), 0);
 		DrawLine(CalloutX - 6.0f * HUDScale, CalloutY - 2.0f * HUDScale, CalloutX - 11.0f * HUDScale, CalloutY + 18.0f * HUDScale, 2.2f * HUDScale, TealPrimary, 2);
 		DrawGlowText(CalloutX, CalloutY,
-			FString::Printf(TEXT("%s // [%+03.0fm, %+03.0fm]"), bIsCoastalOps ? TEXT("FAVELA // BAÍA BRAVA") : TEXT("FAVELA // ROCHA VELHA"), OwningHUD->PlayerLocation.X / 100.0f, OwningHUD->PlayerLocation.Y / 100.0f),
+			FString::Printf(TEXT("%s // [%+03.0fm, %+03.0fm]"), Mission ? *Mission->GetView().AreaName : bIsCoastalOps ? TEXT("FAVELA // BAÍA BRAVA") : TEXT("FAVELA // ROCHA VELHA"), OwningHUD->PlayerLocation.X / 100.0f, OwningHUD->PlayerLocation.Y / 100.0f),
 			FontMicro, FLinearColor(0.78f, 0.92f, 0.98f, 0.82f), 0.7f);
 
 		// =========================================================================
@@ -935,20 +953,34 @@ public:
 		FLinearColor EchoCol = TealPrimary;
 		if (OwningHUD->bIsFermiDecoyActive)
 		{
-			EchoStatusStr = FString::Printf(TEXT("[G] FRAG  //  [Q] QUANTUM SWAP READY (%.1fs)"), OwningHUD->FermiDecoyTimeRemaining);
+			EchoStatusStr = FString::Printf(TEXT("[Q] SWAP READY (%.1fs)"), OwningHUD->FermiDecoyTimeRemaining);
 			EchoCol = EmeraldStamina;
 		}
 		else if (OwningHUD->FermiDecoyCooldownRemaining > 0.05f)
 		{
-			EchoStatusStr = FString::Printf(TEXT("[G] FRAG  //  [Q] ECHO COOLDOWN (%.1fs)"), OwningHUD->FermiDecoyCooldownRemaining);
+			EchoStatusStr = FString::Printf(TEXT("[Q] ECHO (%.1fs)"), OwningHUD->FermiDecoyCooldownRemaining);
 			EchoCol = AmberWarn;
 		}
 		else
 		{
-			EchoStatusStr = TEXT("[G] FRAG  //  [Q] DEPLOY FERMI ECHO");
+			EchoStatusStr = TEXT("[Q] FERMI ECHO");
 			EchoCol = TealPrimary;
 		}
-		DrawGlowText(AmmoX + 82.0f * HUDScale, AmmoY - 22.0f * HUDScale, EchoStatusStr, FontMicro, EchoCol, 0.75f);
+		const FLinearColor Empty(0.5f, 0.6f, 0.7f, 0.45f);
+		DrawGlowText(AmmoX + 10.0f * HUDScale, AmmoY - 22.0f * HUDScale, FString::Printf(TEXT("[G] FRAG %d"), OwningHUD->LethalCount), FontMicro, OwningHUD->LethalCount > 0 ? AmberWarn : Empty, 0.75f);
+		DrawGlowText(AmmoX + 78.0f * HUDScale, AmmoY - 22.0f * HUDScale, FString::Printf(TEXT("[T] FLASH %d"), OwningHUD->TacticalCount), FontMicro, OwningHUD->TacticalCount > 0 ? HudWhite : Empty, 0.75f);
+		DrawGlowText(AmmoX + 150.0f * HUDScale, AmmoY - 22.0f * HUDScale, EchoStatusStr, FontMicro, EchoCol, 0.75f);
+
+		// The frag in your hand is burning: a bar that runs out above the crosshair, clear of the landing point.
+		if (OwningHUD->CookRemaining >= 0.0f)
+		{
+			const float Left = FMath::Clamp(OwningHUD->CookRemaining / 4.0f, 0.0f, 1.0f);
+			const FLinearColor CookColor = OwningHUD->CookRemaining < 1.5f ? CrimsonAlert : AmberWarn;
+			const float CookX = ScreenW * 0.5f, CookY = ScreenH * 0.5f - 74.0f * HUDScale, CookW = 110.0f * HUDScale;
+			DrawLine(CookX - CookW * 0.5f, CookY, CookX + CookW * 0.5f, CookY, 3.0f * HUDScale, FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), 4);
+			DrawLine(CookX - CookW * 0.5f * Left, CookY, CookX + CookW * 0.5f * Left, CookY, 3.0f * HUDScale, CookColor, 5);
+			DrawGlowText(CookX - 9.0f * HUDScale, CookY + 6.0f * HUDScale, FString::Printf(TEXT("%.1f"), OwningHUD->CookRemaining), FontSmall, CookColor, 0.9f, 5);
+		}
 
 		// =========================================================================
 		// 4.8 ACTIVE FERMI TIME-DILATION VIGNETTE & DIGITAL CHRONOMETER TICKER
@@ -1002,7 +1034,8 @@ public:
 		{
 			const float HipGap = FMath::Clamp(OwningHUD->CurrentSpreadRadius * HUDScale, 8.0f * HUDScale, 50.0f * HUDScale);
 			const float AdsGap = 4.5f * HUDScale;
-			const float Gap = FMath::Lerp(HipGap, AdsGap, OwningHUD->ADSAlpha);
+			const float KickLeft = 1.0f - FMath::Clamp(OwningHUD->CrosshairKickAge / 0.15f, 0.0f, 1.0f);
+			const float Gap = FMath::Lerp(HipGap, AdsGap, OwningHUD->ADSAlpha) + OwningHUD->CrosshairKick * 9.0f * KickLeft * KickLeft * HUDScale;
 			const float Len = FMath::Lerp(9.0f * HUDScale, 5.0f * HUDScale, OwningHUD->ADSAlpha);
 			const float TBracket = FMath::Lerp(3.0f * HUDScale, 1.8f * HUDScale, OwningHUD->ADSAlpha);
 
@@ -1431,6 +1464,8 @@ void UFPSHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
 	HUDTimeSeconds += InDeltaTime;
+	// The frame of the shot itself shows the full kick, however long the frame before it took.
+	CrosshairKickAge = CrosshairKickAge < 0.0f ? 0.0f : CrosshairKickAge + InDeltaTime;
 
 	// Keep HUD persistent economy & active contracts telemetry synchronized
 	if (UGameInstance* GI = GetGameInstance())
@@ -1511,6 +1546,12 @@ void UFPSHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 		bIsFermiDecoyActive = Char->IsFermiDecoyActive();
 		FermiDecoyTimeRemaining = Char->GetFermiDecoyRemaining();
 		FermiDecoyCooldownRemaining = Char->GetFermiDecoyCooldownRemaining();
+		if (const UFPSEquipmentComponent* Equipment = Char->GetEquipmentComponent())
+		{
+			LethalCount = Equipment->GetLethalCount();
+			TacticalCount = Equipment->GetTacticalCount();
+			CookRemaining = Equipment->GetCookRemaining();
+		}
 		QuantumSwapFlashAlpha = Char->GetQuantumSwapFlashAlpha();
 		bUseFirstPersonOpticADS = Char->bUseFirstPersonOpticADS;
 
@@ -1828,6 +1869,12 @@ void UFPSHUDWidget::UpdateAmmoDisplay(int32 CurrentAmmo, int32 ReserveAmmo, cons
 void UFPSHUDWidget::UpdateHealthShield(float HealthPercent, float ShieldPercent)
 {
 	OnVitalsUpdated(HealthPercent, ShieldPercent);
+}
+
+void UFPSHUDWidget::KickCrosshair(float Strength)
+{
+	CrosshairKick = Strength;
+	CrosshairKickAge = -1.0f;
 }
 
 void UFPSHUDWidget::UpdateCrosshairSpread(float SpreadDegrees)

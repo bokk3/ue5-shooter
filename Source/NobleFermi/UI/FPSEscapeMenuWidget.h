@@ -45,12 +45,6 @@ public:
 	void ApplyGraphicsPreset(int32 PresetIndex);
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
-	void ToggleLumen();
-
-	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
-	void ToggleVSM();
-
-	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
 	void CycleResolutionScale();
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
@@ -62,8 +56,6 @@ private:
 
 	TSharedPtr<SWidgetSwitcher> MenuSwitcher;
 	TSharedPtr<STextBlock> ActivePresetBadge;
-	TSharedPtr<STextBlock> LumenToggleLabel;
-	TSharedPtr<STextBlock> VSMToggleLabel;
 	TSharedPtr<STextBlock> ResolutionScaleLabel;
 	TSharedPtr<STextBlock> FrameRateLimitLabel;
 	TSharedPtr<STextBlock> FeedbackBannerText;
@@ -78,14 +70,14 @@ private:
 	TSharedRef<SWidget> BuildGraphicsSettingsView();
 	void UpdateTelemetryLabels();
 	void ReadCurrentHardwareSettings();
+	void ReadPresetSwitches();
+	void OnGraphicsSwitched();
 
 	FReply OnResumeClicked();
 	FReply OnSettingsClicked();
 	FReply OnMainMenuClicked();
 	FReply OnExitClicked();
 	FReply OnPresetClicked(int32 PresetIdx);
-	FReply OnToggleLumenClicked();
-	FReply OnToggleVSMClicked();
 	FReply OnCycleResolutionClicked();
 	FReply OnCycleFpsLimitClicked();
 	FReply OnBackToCommandClicked();

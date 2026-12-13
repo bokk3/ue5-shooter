@@ -18,10 +18,16 @@ Uses the sample's level-prototyping kit (grid material, traversable level blocks
 must be imported (Scripts/ThirdPartyContent/README.md). The game mode treats any map named L_Range as
 the Range theater (no procedural arena). Re-running rebuilds the map from scratch. Run headless:
     UnrealEditor-Cmd.exe NobleFermi.uproject -run=pythonscript -script=<this file> -unattended -nullrhi
+
+NF_RANGE_POLISH=1 builds /Game/NobleFermi/Maps/L_Range_Polish instead: the same range with a low sun, a light haze and a
+fixed exposure, for judging how things look. L_Range itself stays as it is.
 """
+import os
+
 import unreal
 
-MAP = "/Game/NobleFermi/Maps/L_Range"
+POLISH = os.environ.get("NF_RANGE_POLISH") == "1"
+MAP = "/Game/NobleFermi/Maps/L_Range" + ("_Polish" if POLISH else "")
 GAME_MODE = "/Script/NobleFermi.FPSMultiplayerGameMode"
 CUBE = "/Engine/BasicShapes/Cube"                          # 100 cm, centred pivot
 GRID = "/Game/Levels/LevelPrototyping/Materials/M_Grid"
@@ -169,6 +175,26 @@ label(eas.spawn_actor_from_class(unreal.SkyAtmosphere, V(0, 0, 0), R(roll=0, pit
 fog = label(eas.spawn_actor_from_class(unreal.ExponentialHeightFog, V(0, 0, -200), R(roll=0, pitch=0, yaw=0)), "HeightFog", "Lighting")
 fog.component.set_editor_property("fog_density", 0.004)
 
+if POLISH:
+    # Sun at 24 degrees from the side: long shadows, a clear lit side and a clear dark side. Anything heavier (Lumen, virtual
+    # shadow maps, volumetric fog and clouds) is out of reach of the integrated graphics this has to run on.
+    sun.set_actor_rotation(R(pitch=-24, yaw=52, roll=0), False)
+    sun.light_component.set_intensity(7.0)
+    sun.light_component.set_light_color(unreal.LinearColor(1.0, 0.80, 0.58, 1.0))
+    sky.light_component.set_intensity(1.15)
+    sky.light_component.set_light_color(unreal.LinearColor(0.80, 0.90, 1.0, 1.0))
+    fog.component.set_editor_property("fog_density", 0.015)
+    fog.component.set_editor_property("fog_height_falloff", 0.12)
+    fog.component.set_editor_property("start_distance", 600.0)
+    volume = label(eas.spawn_actor_from_class(unreal.PostProcessVolume, V(0, 0, 0), R(roll=0, pitch=0, yaw=0)), "PostProcess", "Lighting")
+    volume.set_editor_property("unbound", True)
+    settings = volume.get_editor_property("settings")
+    for name, value in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL, auto_exposure_bias=0.0,
+                            auto_exposure_apply_physical_camera_exposure=False, vignette_intensity=0.3).items():
+        settings.set_editor_property("override_" + name, True)
+        settings.set_editor_property(name, value)
+    volume.set_editor_property("settings", settings)  # contrast and bloom are on the operator's camera, for every map
+
 # The sample's level blocks look up its LevelVisuals actor (colour style) in their construction script.
 visuals = unreal.load_asset(LEVEL_VISUALS)
 if visuals:
@@ -314,3 +340,4 @@ world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_wor
 world.get_world_settings().set_editor_property("default_game_mode", unreal.load_class(None, GAME_MODE))
 les.save_current_level()
 log(f"[Range] RANGE_MAP_DONE {MAP} with {len(eas.get_all_level_actors())} actors")
+log("[Range] done")

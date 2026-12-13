@@ -109,7 +109,7 @@ void AFPSMultiplayerGameMode::InitGame(const FString& MapName, const FString& Op
 	{
 		FParse::Value(FCommandLine::Get(), TEXT("Theater="), TheaterOption);
 	}
-	if (TheaterOption.Equals(TEXT("Range"), ESearchCase::IgnoreCase) || MapName.Contains(TEXT("L_Range")))
+	if (TheaterOption.Equals(TEXT("Range"), ESearchCase::IgnoreCase) || MapName.Contains(TEXT("L_Range")) || MapName.Contains(TEXT("L_Mission")))
 	{
 		// Mechanics test range: the map is hand-built, so no procedural arena; a couple of bots as targets.
 		ActiveTheaterIndex = RangeTheaterIndex;

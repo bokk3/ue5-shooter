@@ -2,6 +2,7 @@
 #include "Character/FPSOperatorAnimInstance.h"
 #include "Weapons/FPSWeaponDataAsset.h"
 #include "Combat/FPSHealthComponent.h"
+#include "Combat/FPSShotEffects.h"
 #include "Combat/FPSBallisticTracer.h"
 #include "Combat/FPSFermiTimeBubble.h"
 #include "Combat/FPSFermiDecoyActor.h"
@@ -763,9 +764,14 @@ void AFPSWeaponBase::FireShot()
 			bIsSuppressed ? 0.45f : 0.90f,
 			250.0f,
 			GunshotMaxAudibleDistance,
-			FMath::RandRange(0.985f, 1.015f),
+			FMath::FRandRange(0.94f, 1.06f),  // a burst of identical shots sounds like a machine
 			EFPSAudioChannel::SFX
 		);
+	}
+
+	if (UFPSShotEffects* Effects = UFPSShotEffects::Get(this))
+	{
+		Effects->MuzzleFlash(this, bIsSuppressed);
 	}
 
 	APawn* PawnOwner = Cast<APawn>(GetOwner());
@@ -817,7 +823,7 @@ void AFPSWeaponBase::FireShot()
 		if (PC && PC->PlayerCameraManager)
 		{
 			CameraLoc = PC->PlayerCameraManager->GetCameraLocation();
-			CameraRot = PC->PlayerCameraManager->GetCameraRotation();
+			CameraRot = PC->PlayerCameraManager->GetCameraRotation() - UFPSFireShake::GetOffset(PC);
 			bHasValidAimOrigin = true;
 		}
 		else if (ShooterFPSChar && ShooterFPSChar->IsTacticalBot())
@@ -886,6 +892,12 @@ void AFPSWeaponBase::FireShot()
 				PC->AddPitchInput(PitchKick);
 				PC->AddYawInput(YawKick);
 				AccumulatedPitchRecoil += PitchKick;
+
+				UFPSFireShake::Play(PC, (bIsAimingDownSights ? 0.5f : 1.0f) * RecoilMod);
+				if (UFPSHUDWidget* HUD = ShooterFPSChar ? ShooterFPSChar->GetActiveHUDWidget() : nullptr)
+				{
+					HUD->KickCrosshair(bIsAimingDownSights ? 0.5f : 1.0f);
+				}
 			}
 
 			// Procedural physical weapon recoil kick via snappy spring impulse
@@ -1026,6 +1038,13 @@ FVector AFPSWeaponBase::ResolveShot(const FVector& CameraLoc, const FVector& Sho
 			}
 
 			ResolvedImpact = TracerImpactPoint;
+			if (bHitWorld)
+			{
+				if (UFPSShotEffects* Effects = UFPSShotEffects::Get(this))
+				{
+					Effects->Impact(HitResult, ShotDirection);
+				}
+			}
 
 			// Visual tracer streak
 			AFPSBallisticTracer* Tracer = World->SpawnActor<AFPSBallisticTracer>(AFPSBallisticTracer::StaticClass(), MuzzleWorldLoc, ShotDirection.Rotation());
@@ -1147,6 +1166,19 @@ void AFPSWeaponBase::PlayRemoteFireCosmetics(const FVector& MuzzleWorldLoc, cons
 	OnWeaponFired.Broadcast();
 	PlayOwnerAction(EFPSOperatorAction::Fire);
 
+	// What this machine has already shown for the shot (see MulticastFireCosmetic) is not shown twice.
+	if (UFPSShotEffects* Effects = UFPSShotEffects::Get(this))
+	{
+		if (bPlaySound)
+		{
+			Effects->MuzzleFlash(this, bIsSuppressed);
+		}
+		if (bSpawnTracer)
+		{
+			Effects->ImpactAt(MuzzleWorldLoc, ImpactPoint, GetOwner());
+		}
+	}
+
 	if (bPlaySound && FireSound)
 	{
 		UFPSAudioSubsystem::PlaySpatialSoundWithFalloff(
@@ -1156,7 +1188,7 @@ void AFPSWeaponBase::PlayRemoteFireCosmetics(const FVector& MuzzleWorldLoc, cons
 			bIsSuppressed ? 0.45f : 0.90f,
 			250.0f,
 			GunshotMaxAudibleDistance,
-			FMath::RandRange(0.985f, 1.015f),
+			FMath::FRandRange(0.94f, 1.06f),  // a burst of identical shots sounds like a machine
 			EFPSAudioChannel::SFX
 		);
 	}
@@ -1339,6 +1371,17 @@ void AFPSWeaponBase::ApplyLoadoutCosmetics(int32 CamoIndex, int32 HeadgearIndex,
 	ApplyTintToMesh(HandguardMesh, 0, WoodOrGuardColor);
 	ApplyTintToMesh(StockMesh, 0, WoodOrGuardColor);
 	ApplyTintToMesh(MagazineMesh, 0, MagColor);
+}
+
+bool AFPSWeaponBase::AddReserveAmmo(int32 Rounds)
+{
+	if (Rounds <= 0 || ReserveAmmo >= MaxReserveAmmo)
+	{
+		return false;
+	}
+	ReserveAmmo = FMath::Min(MaxReserveAmmo, ReserveAmmo + Rounds);
+	OnAmmoChanged.Broadcast(CurrentAmmo, ReserveAmmo);
+	return true;
 }
 
 void AFPSWeaponBase::RefillBotAmmo()

@@ -20,6 +20,14 @@ class UFPSHeroComponent;
 class UFPSEquipmentManagerComponent;
 class UFPSCameraComponent;
 
+/** Clothing on the operator body, painted by a material per body zone (Scripts/Mission/create_operator_outfit.py). */
+UENUM(BlueprintType)
+enum class EFPSOperatorOutfit : uint8
+{
+	Combat,  // combat shirt, trousers, gloves, balaclava; follows SetOperatorCamo
+	Militia  // mission guards: dark jacket, jeans, bandana
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCharacterCombatAccoladeSignature, const FString&, AccoladeName, int32, GoldReward);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBountyEventSignature, FName, EventTag, int32, Count);
 
@@ -242,7 +250,7 @@ public:
 	FVector ADSShoulderOffset = FVector(0.0f, 30.0f, 14.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FPS Character|Camera")
-	float DefaultFOV = 80.0f;
+	float DefaultFOV = 88.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FPS Character|Camera")
 	float ADSFOV = 68.0f;
@@ -308,6 +316,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Animation", meta = (EditCondition = "bUseSampleLocomotion"))
 	FVector SampleCameraSocketOffset = FVector(0.0f, 55.0f, 70.0f);
 
+	/** The same while aiming. */
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Camera")
+	float SampleADSArmLength = 135.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Camera")
+	FVector SampleADSSocketOffset = FVector(0.0f, 47.0f, 42.0f);
+
 	/**
 	 * With sample locomotion the weapon is attached rigidly to hand_r, so the Lyra animations alone place it.
 	 * These are the weapon grip (receiver pistol grip, X forward, Z up) relative to hand_r. Location comes
@@ -370,6 +385,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Actions")
 	void ThrowTactical();
+
+	/** The flashbang: hold to aim, let go to throw. */
+	void StartFlashbang();
+	void ReleaseFlashbang();
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Actions")
 	void StartFire();
@@ -549,6 +568,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FPS Character|Tactical Bot")
 	FRotator GetBotAimRotation() const { return BotAimRotation; }
 
+	/** Hands the bot over to another brain (UFPSGuardBrainComponent); the built-in lane AI stops. */
+	void SetExternalBotBrain(bool bExternal) { bHasExternalBotBrain = bExternal; }
+
+	/** Points the bot's eyes and weapon, and turns its body with them. */
+	void SetBotAimRotation(const FRotator& NewAim);
+
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Tactical Bot")
 	void NotifyBaitedByDecoy(class AFPSFermiDecoyActor* InDecoy, float BaitDuration = 2.5f);
 
@@ -561,11 +586,30 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Settings")
 	void SetFieldOfView(float NewFOV);
 
+	/** For a level that fixes its own exposure: the camera stops overriding it. */
+	void UseLevelExposure();
+
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Customization")
 	void SetOperatorCamo(uint8 CamoIndex);
 
+	/** Puts clothes on the mannequin body (sample locomotion only). Keeps the plain body if the materials aren't imported. */
+	UFUNCTION(BlueprintCallable, Category = "FPS Character|Customization")
+	void WearOutfit(EFPSOperatorOutfit NewOutfit);
+
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Combat")
 	void RedeployOperator();
+
+	/** Blinded by a flashbang for this long (server). A second one only counts if it lasts longer than what is left. */
+	void Flash(float Seconds);
+
+	/** 0..1: how much of the view is white. */
+	float GetFlashAmount() const;
+
+	/** Still too blind to fight; bots stop shooting and looking. */
+	bool IsFlashed() const { return FlashLeft > FlashTotal * 0.3f; }
+
+	/** The last damage came from a blast, not a bullet. */
+	bool WasHitByBlast() const { return bHitByBlast; }
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -593,6 +637,18 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<class AFPSFermiDecoyActor> ActiveFermiDecoy;
+
+	UFUNCTION(Client, Reliable)
+	void ClientFlash(float Seconds);
+
+	void UpdateFlash(float DeltaTime);
+
+	UPROPERTY()
+	TObjectPtr<class USoundBase> EarRingSound;
+
+	float FlashLeft = 0.0f;
+	float FlashTotal = 1.0f;
+	bool bHitByBlast = false;
 
 	// Tactical Camera, Dive Posture, Gear Physics & Bot AI Updates
 	void UpdateThirdPersonCamera(float DeltaTime);
@@ -635,6 +691,7 @@ private:
 
 	// Tactical Bot AI State
 	bool bIsTacticalBot = false;
+	bool bHasExternalBotBrain = false;
 	int32 BotLaneIndex = 0;
 	int32 BotWaypointIndex = 0;
 	FString BotCallsign = TEXT("BRAVO-OP");
@@ -654,6 +711,9 @@ private:
 	FRotator LastControlRotation;
 	FRotator CurrentWeaponSwayRot;
 	bool bIsDead = false;
+
+	EFPSOperatorOutfit Outfit = EFPSOperatorOutfit::Combat;
+	uint8 LastCamoIndex = 0;
 
 	float FootstepDistanceTraveled = 0.0f;
 	int32 FootstepAlternator = 0;

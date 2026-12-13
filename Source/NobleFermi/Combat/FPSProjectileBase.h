@@ -48,23 +48,37 @@ public:
 	FOnProjectileDetonatedSignature OnDetonated;
 
 	// Projectile Parameters
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Type")
+	UPROPERTY(ReplicatedUsing = OnRep_ProjectileType, EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Type")
 	EFPSProjectileType ProjectileType = EFPSProjectileType::FragGrenade;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Fuse")
 	float FuseTimeRemaining = 4.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Damage")
-	float BaseExplosionDamage = 135.0f;
+	float BaseExplosionDamage = 220.0f;  // an operator takes 200 (health and plates)
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Damage")
-	float MinimumDamage = 25.0f;
+	float MinimumDamage = 20.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Damage")
-	float InnerDamageRadius = 150.0f;
+	float InnerDamageRadius = 250.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Damage")
-	float OuterDamageRadius = 600.0f;
+	float OuterDamageRadius = 750.0f;
+
+	/** Flashbang: blinds fully up to the first distance, and not at all beyond the second. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Flash")
+	float FlashInnerRadius = 600.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Flash")
+	float FlashOuterRadius = 1800.0f;
+
+	/** Seconds blind for a player who looks straight into it; a bot stays out of the fight a little longer. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Flash")
+	float FlashSeconds = 3.4f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Flash")
+	float BotFlashSeconds = 5.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Effects")
 	TObjectPtr<USoundBase> DetonationSound;
@@ -73,21 +87,53 @@ public:
 	TObjectPtr<USoundBase> SemtexBeepSound;
 
 	UFUNCTION(BlueprintCallable, Category = "Projectile")
+	void SetProjectileType(EFPSProjectileType NewType);
+
+	UFUNCTION(BlueprintCallable, Category = "Projectile")
 	void InitializeFuse(float CustomFuseTime, AController* InstigatingController);
 
 	UFUNCTION(BlueprintCallable, Category = "Projectile")
 	void Detonate();
 
+	virtual void Tick(float DeltaTime) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
+	UFUNCTION()
+	void OnRep_ProjectileType();
+
+	UFUNCTION()
+	void OnBounce(const FHitResult& ImpactResult, const FVector& ImpactVelocity);
+
+	UFUNCTION()
+	void OnStopped(const FHitResult& ImpactResult);
+
+	/** What everyone sees and hears; damage and blinding are the server's. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastDetonated(FVector_NetQuantize Where);
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> FragMesh;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> FlashMesh;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> SmokeMesh;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> BounceSound;
+
 	UFUNCTION()
 	void OnProjectileHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 
 	void PlaySemtexBeep();
-	void ProcessFlashbangConcussion();
+	void BlindEveryone(const FVector& Where);
 
 private:
 	FTimerHandle FuseTimerHandle;
 	FTimerHandle SemtexBeepTimerHandle;
 	bool bHasStuck = false;
 	bool bHasDetonated = false;
+	FRotator Spin = FRotator::ZeroRotator;
 };

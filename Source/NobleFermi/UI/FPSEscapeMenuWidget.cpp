@@ -1,7 +1,10 @@
 #include "UI/FPSEscapeMenuWidget.h"
 #include "Character/FPSCharacter.h"
+#include "Settings/FPSGraphicsOptions.h"
+#include "UI/SFPSGraphicsOptionsPanel.h"
 #include "UI/FPSHUDWidget.h"
 #include "Kismet/GameplayStatics.h"
+#include "Mission/FPSMissionTravel.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Misc/ConfigCacheIni.h"
@@ -39,50 +42,9 @@ void UFPSEscapeMenuWidget::SetOwningCharacter(AFPSCharacter* InCharacter)
 
 void UFPSEscapeMenuWidget::ReadCurrentHardwareSettings()
 {
-	bool bFoundSavedConfig = false;
-	if (GConfig)
-	{
-		int32 LumenVal = 0;
-		if (GConfig->GetInt(TEXT("SystemSettings"), TEXT("r.DynamicGlobalIlluminationMethod"), LumenVal, GEngineIni))
-		{
-			bLumenActive = (LumenVal > 0);
-			bFoundSavedConfig = true;
-		}
-		int32 VSMVal = 0;
-		if (GConfig->GetInt(TEXT("SystemSettings"), TEXT("r.Shadow.Virtual.Enable"), VSMVal, GEngineIni))
-		{
-			bVSMActive = (VSMVal > 0);
-		}
-		float ScreenPerc = 70.0f;
-		if (GConfig->GetFloat(TEXT("SystemSettings"), TEXT("r.ScreenPercentage"), ScreenPerc, GEngineIni))
-		{
-			CurrentScreenPercentage = ScreenPerc;
-		}
-	}
-
-	if (!bFoundSavedConfig)
-	{
-		CurrentPresetIndex = 0; // Default to Laptop / Esports for iGPU development safety
-		bLumenActive = false;
-		bVSMActive = false;
-		CurrentScreenPercentage = 70.0f;
-	}
-	else if (bLumenActive && bVSMActive)
-	{
-		CurrentPresetIndex = 3; // Ultra
-	}
-	else if (bLumenActive && !bVSMActive)
-	{
-		CurrentPresetIndex = 2; // High
-	}
-	else if (!bLumenActive && CurrentScreenPercentage > 80.0f)
-	{
-		CurrentPresetIndex = 1; // Balanced
-	}
-	else
-	{
-		CurrentPresetIndex = 0; // Laptop / Esports
-	}
+	CurrentScreenPercentage = UFPSGraphicsOptions::GetRenderScale();
+	ReadPresetSwitches();
+	CurrentPresetIndex = UFPSGraphicsOptions::GetPreset();
 
 	UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
 	if (Settings)
@@ -390,20 +352,10 @@ TSharedRef<SWidget> UFPSEscapeMenuWidget::BuildGraphicsSettingsView()
 				// 2x2 Grid for Granular Toggles
 				+ SVerticalBox::Slot()
 				.AutoHeight()
+				.Padding(0.0f, 0.0f, 0.0f, 4.0f)
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot()
-					.FillWidth(0.5f)
-					.Padding(0.0f, 0.0f, 4.0f, 0.0f)
-					[
-						MakeToggleRow(LumenToggleLabel, TEXT("LUMEN GI: [ OFF ]"), FOnClicked::CreateUObject(this, &UFPSEscapeMenuWidget::OnToggleLumenClicked))
-					]
-					+ SHorizontalBox::Slot()
-					.FillWidth(0.5f)
-					.Padding(4.0f, 0.0f, 0.0f, 0.0f)
-					[
-						MakeToggleRow(VSMToggleLabel, TEXT("VIRTUAL SHADOWS: [ OFF ]"), FOnClicked::CreateUObject(this, &UFPSEscapeMenuWidget::OnToggleVSMClicked))
-					]
+					SNew(SFPSGraphicsOptionsPanel, GetWorld())
+					.OnChanged(FSimpleDelegate::CreateUObject(this, &UFPSEscapeMenuWidget::OnGraphicsSwitched))
 				]
 				+ SVerticalBox::Slot()
 				.AutoHeight()
@@ -504,18 +456,6 @@ void UFPSEscapeMenuWidget::UpdateTelemetryLabels()
 		ActivePresetBadge->SetColorAndOpacity(BadgeColor);
 	}
 
-	if (LumenToggleLabel.IsValid())
-	{
-		LumenToggleLabel->SetText(FText::FromString(bLumenActive ? TEXT("LUMEN GI: [ ON // RAYTRACED ]") : TEXT("LUMEN GI: [ OFF // HIGH FPS ]")));
-		LumenToggleLabel->SetColorAndOpacity(bLumenActive ? FLinearColor(1.0f, 0.70f, 0.0f, 1.0f) : FLinearColor(0.55f, 0.65f, 0.75f, 1.0f));
-	}
-
-	if (VSMToggleLabel.IsValid())
-	{
-		VSMToggleLabel->SetText(FText::FromString(bVSMActive ? TEXT("VIRTUAL SHADOWS: [ ON // CINEMATIC ]") : TEXT("VIRTUAL SHADOWS: [ OFF // FAST CSM ]")));
-		VSMToggleLabel->SetColorAndOpacity(bVSMActive ? FLinearColor(1.0f, 0.70f, 0.0f, 1.0f) : FLinearColor(0.55f, 0.65f, 0.75f, 1.0f));
-	}
-
 	if (ResolutionScaleLabel.IsValid())
 	{
 		ResolutionScaleLabel->SetText(FText::FromString(FString::Printf(TEXT("RENDER SCALE: [ %.0f%% ]"), CurrentScreenPercentage)));
@@ -533,158 +473,10 @@ void UFPSEscapeMenuWidget::ApplyGraphicsPreset(int32 PresetIndex)
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+	CurrentPresetIndex = FMath::Clamp(PresetIndex, 0, 3);
+	UFPSGraphicsOptions::ApplyPreset(World, CurrentPresetIndex, CurrentScreenPercentage, CurrentFpsLimit);
+	ReadPresetSwitches();
 
-	switch (PresetIndex)
-	{
-	case 0: // LAPTOP / ESPORTS (MAX FPS)
-		CurrentPresetIndex = 0;
-		if (Settings)
-		{
-			Settings->SetOverallScalabilityLevel(1); // Medium / Performance
-			Settings->SetResolutionScaleValueEx(70.0f);
-			Settings->SetFrameRateLimit(60.0f);
-			Settings->ApplySettings(false);
-			Settings->SaveSettings();
-		}
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 2"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 70"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Nanite.MaxPixelsPerEdge 4"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 60"));
-		bLumenActive = false;
-		bVSMActive = false;
-		CurrentScreenPercentage = 70.0f;
-		CurrentFpsLimit = 60;
-		break;
-
-	case 1: // BALANCED (MEDIUM)
-		CurrentPresetIndex = 1;
-		if (Settings)
-		{
-			Settings->SetOverallScalabilityLevel(2); // High
-			Settings->SetResolutionScaleValueEx(85.0f);
-			Settings->SetFrameRateLimit(120.0f);
-			Settings->ApplySettings(false);
-			Settings->SaveSettings();
-		}
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 3"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 2"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 85"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 2"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 120"));
-		bLumenActive = false;
-		bVSMActive = false;
-		CurrentScreenPercentage = 85.0f;
-		CurrentFpsLimit = 120;
-		break;
-
-	case 2: // HIGH (LUMEN ON, VSM OFF)
-		CurrentPresetIndex = 2;
-		if (Settings)
-		{
-			Settings->SetOverallScalabilityLevel(3); // Epic
-			Settings->SetResolutionScaleValueEx(100.0f);
-			Settings->SetFrameRateLimit(144.0f);
-			Settings->ApplySettings(false);
-			Settings->SaveSettings();
-		}
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 4"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 3"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 0"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 100"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 2"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 144"));
-		bLumenActive = true;
-		bVSMActive = false;
-		CurrentScreenPercentage = 100.0f;
-		CurrentFpsLimit = 144;
-		break;
-
-	case 3: // ULTRA / BEAUTIFUL (LUMEN + VIRTUAL SHADOWS)
-	default:
-		CurrentPresetIndex = 3;
-		if (Settings)
-		{
-			Settings->SetOverallScalabilityLevel(3); // Epic
-			Settings->SetResolutionScaleValueEx(100.0f);
-			Settings->SetFrameRateLimit(0.0f);
-			Settings->ApplySettings(false);
-			Settings->SaveSettings();
-		}
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 4"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 3"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 100"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 3"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 2"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 2"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Nanite.MaxPixelsPerEdge 1"));
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 0"));
-		bLumenActive = true;
-		bVSMActive = true;
-		CurrentScreenPercentage = 100.0f;
-		CurrentFpsLimit = 0;
-		break;
-	}
-
-	// Persist to Engine.ini so it reloads on boot
-	if (GConfig)
-	{
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.DynamicGlobalIlluminationMethod"), bLumenActive ? 1 : 0, GEngineIni);
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Shadow.Virtual.Enable"), bVSMActive ? 1 : 0, GEngineIni);
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Lumen.Reflections.Allow"), bLumenActive ? 1 : 0, GEngineIni);
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.VolumetricFog"), (CurrentPresetIndex >= 2) ? 1 : 0, GEngineIni);
-		GConfig->SetFloat(TEXT("SystemSettings"), TEXT("r.ScreenPercentage"), CurrentScreenPercentage, GEngineIni);
-		GConfig->Flush(false, GEngineIni);
-	}
-
-	// Trigger HUD accolade feedback if character is active
 	if (OwningFPSCharacter.IsValid() && OwningFPSCharacter->GetActiveHUDWidget())
 	{
 		const FString PresetName = (CurrentPresetIndex == 0) ? TEXT("LAPTOP / ESPORTS (60+ FPS)") :
@@ -697,47 +489,16 @@ void UFPSEscapeMenuWidget::ApplyGraphicsPreset(int32 PresetIndex)
 	UpdateTelemetryLabels();
 }
 
-void UFPSEscapeMenuWidget::ToggleLumen()
+void UFPSEscapeMenuWidget::ReadPresetSwitches()
 {
-	UWorld* World = GetWorld();
-	if (!World) return;
-
-	bLumenActive = !bLumenActive;
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, bLumenActive ? TEXT("r.DynamicGlobalIlluminationMethod 1") : TEXT("r.DynamicGlobalIlluminationMethod 0"));
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, bLumenActive ? TEXT("r.Lumen.Reflections.Allow 1") : TEXT("r.Lumen.Reflections.Allow 0"));
-
-	if (GConfig)
-	{
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.DynamicGlobalIlluminationMethod"), bLumenActive ? 1 : 0, GEngineIni);
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Lumen.Reflections.Allow"), bLumenActive ? 1 : 0, GEngineIni);
-		GConfig->Flush(false, GEngineIni);
-	}
-
-	if (bLumenActive && bVSMActive) CurrentPresetIndex = 3;
-	else if (bLumenActive) CurrentPresetIndex = 2;
-	else CurrentPresetIndex = 0;
-
-	UpdateTelemetryLabels();
+	bLumenActive = UFPSGraphicsOptions::IsWanted(EFPSGraphicsOption::Lumen);
+	bVSMActive = UFPSGraphicsOptions::IsWanted(EFPSGraphicsOption::VirtualShadows);
 }
 
-void UFPSEscapeMenuWidget::ToggleVSM()
+void UFPSEscapeMenuWidget::OnGraphicsSwitched()
 {
-	UWorld* World = GetWorld();
-	if (!World) return;
-
-	bVSMActive = !bVSMActive;
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, bVSMActive ? TEXT("r.Shadow.Virtual.Enable 1") : TEXT("r.Shadow.Virtual.Enable 0"));
-
-	if (GConfig)
-	{
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Shadow.Virtual.Enable"), bVSMActive ? 1 : 0, GEngineIni);
-		GConfig->Flush(false, GEngineIni);
-	}
-
-	if (bLumenActive && bVSMActive) CurrentPresetIndex = 3;
-	else if (bLumenActive) CurrentPresetIndex = 2;
-	else CurrentPresetIndex = 0;
-
+	ReadPresetSwitches();
+	CurrentPresetIndex = UFPSGraphicsOptions::GetPreset();
 	UpdateTelemetryLabels();
 }
 
@@ -750,13 +511,7 @@ void UFPSEscapeMenuWidget::CycleResolutionScale()
 	else if (CurrentScreenPercentage <= 88.0f) CurrentScreenPercentage = 100.0f;
 	else CurrentScreenPercentage = 70.0f;
 
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, FString::Printf(TEXT("r.ScreenPercentage %.0f"), CurrentScreenPercentage));
-
-	if (GConfig)
-	{
-		GConfig->SetFloat(TEXT("SystemSettings"), TEXT("r.ScreenPercentage"), CurrentScreenPercentage, GEngineIni);
-		GConfig->Flush(false, GEngineIni);
-	}
+	UFPSGraphicsOptions::SetRenderScale(World, CurrentScreenPercentage);
 
 	UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
 	if (Settings)
@@ -821,6 +576,11 @@ void UFPSEscapeMenuWidget::OpenSettings()
 
 void UFPSEscapeMenuWidget::ReturnToMainMenu()
 {
+	if (FPSMissionTravel::IsInMission(this))
+	{
+		FPSMissionTravel::OpenMenu(this);
+		return;
+	}
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/MenuMap")));
 }
 
@@ -856,18 +616,6 @@ FReply UFPSEscapeMenuWidget::OnExitClicked()
 FReply UFPSEscapeMenuWidget::OnPresetClicked(int32 PresetIdx)
 {
 	ApplyGraphicsPreset(PresetIdx);
-	return FReply::Handled();
-}
-
-FReply UFPSEscapeMenuWidget::OnToggleLumenClicked()
-{
-	ToggleLumen();
-	return FReply::Handled();
-}
-
-FReply UFPSEscapeMenuWidget::OnToggleVSMClicked()
-{
-	ToggleVSM();
 	return FReply::Handled();
 }
 

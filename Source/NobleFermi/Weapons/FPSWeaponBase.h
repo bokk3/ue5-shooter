@@ -155,6 +155,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Actions")
 	void RefillBotAmmo();
 
+	/** Picked-up rounds. Returns false when the reserve is already full. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Actions")
+	bool AddReserveAmmo(int32 Rounds);
+
 	// --- Networking -------------------------------------------------------------------------
 	// Weapons are spawned locally on every machine (not replicated actors), so RPCs route
 	// through the owning AFPSCharacter. These are the weapon-side halves of those RPCs.

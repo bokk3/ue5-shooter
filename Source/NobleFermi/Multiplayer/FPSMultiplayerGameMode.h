@@ -50,20 +50,21 @@ public:
 	FOnKillfeedEventSignature OnKillfeedEvent;
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Multiplayer")
-	void NotifyPlayerKilled(AController* Killer, AController* Victim, const FString& WeaponName, bool bIsHeadshot);
+	virtual void NotifyPlayerKilled(AController* Killer, AController* Victim, const FString& WeaponName, bool bIsHeadshot);
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Multiplayer|Bots")
-	void HandleBotKilled(class AFPSCharacter* DeadBot, AActor* KillerActor);
+	virtual void HandleBotKilled(class AFPSCharacter* DeadBot, AActor* KillerActor);
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Multiplayer|Bots")
-	void SpawnInitialTacticalBots();
+	virtual void SpawnInitialTacticalBots();
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Multiplayer")
 	void TriggerTacticalNuke(AController* InstigatingPlayer);
 
 	/**
 	 * Theater 2 is the mechanics test range (L_Range, or ?Theater=Range): hand-built map, no procedural
-	 * arena, players at TeamAlpha starts and ?Bots=N (default 2) bots at TeamBravo starts.
+	 * arena, players at TeamAlpha starts and ?Bots=N (default 2) bots at TeamBravo starts. Mission maps
+	 * (L_Mission_*, see AFPSMissionGameMode) are hand-built too and use the same theater.
 	 */
 	static constexpr int32 RangeTheaterIndex = 2;
 
