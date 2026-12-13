@@ -27,6 +27,7 @@ $env:NF_TRELLIS_CLEAN='D:\...\SourceArt\Trellis\_Clean'; UnrealEditor-Cmd.exe No
 ```powershell
 python -I Scripts\Trellis\studio.py status                       # health, job counts, failed jobs
 python -I Scripts\Trellis\studio.py submit --missing --dry-run   # every asset manifest.json does not mark ok
+python -I Scripts\Trellis\studio.py submit --list m2-wave1      # a named set from prompts.py LISTS
 python -I Scripts\Trellis\studio.py submit --asset Holographic Scope_4x --variants 2
 python -I Scripts\Trellis\studio.py submit --prompt "BeltOnly=padded tactical battle belt only, no vest"
 python -I Scripts\Trellis\studio.py retry

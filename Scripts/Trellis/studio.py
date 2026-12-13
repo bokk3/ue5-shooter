@@ -2,7 +2,7 @@
 
 usage:
   python -I studio.py status
-  python -I studio.py submit (--missing | --asset NAME ... | --prompt "Name=text" ...) [options] [--dry-run]
+  python -I studio.py submit (--missing | --list NAME ... | --asset NAME ... | --prompt "Name=text" ...) [options] [--dry-run]
   python -I studio.py retry [--dry-run]
   python -I studio.py cancel (--asset NAME ... | JOBID ...) [--dry-run]
   python -I studio.py fetch [--wait] [--max-mb 1500] [--asset NAME ...] [--all] [--dry-run]
@@ -36,7 +36,7 @@ import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from prompts import PROMPTS  # noqa: E402
+from prompts import LISTS, PROMPTS  # noqa: E402
 
 ROOT = os.path.normpath(os.environ.get("NF_STUDIO_ROOT") or os.path.join(HERE, "..", "..", "SourceArt", "Trellis"))
 PACK_MANIFESTS = os.path.join(ROOT, "_pack_manifests")
@@ -217,7 +217,7 @@ def cmd_submit(args):
     if args.missing:
         rows = load_json(os.path.join(ROOT, "manifest.json"), {}).get("assets", [])
         wanted += [(r["asset"], by_name[r["asset"]][3]) for r in rows if r["status"] != "ok" and r["asset"] in by_name]
-    for name in args.asset or []:
+    for name in [n for lst in args.list or [] for n in LISTS[lst]] + (args.asset or []):
         if name not in by_name:
             sys.exit(f"{name} is not in prompts.py.")
         wanted.append((name, by_name[name][3]))
@@ -225,7 +225,7 @@ def cmd_submit(args):
         m = re.match(r"^([A-Za-z][A-Za-z0-9_]*)=(.+)$", raw)
         wanted.append((m.group(1), m.group(2)) if m else (None, raw))
     if not wanted:
-        sys.exit("Nothing to submit: give --missing, --asset or --prompt.")
+        sys.exit("Nothing to submit: give --missing, --list, --asset or --prompt.")
 
     faces, tex = QUALITY[args.quality]
     items_all, seen = [], set()
@@ -448,6 +448,7 @@ def main():
 
     p = sub.add_parser("submit", help="queue prompts from prompts.py or given text")
     p.add_argument("--missing", action="store_true", help="every asset manifest.json does not mark ok")
+    p.add_argument("--list", nargs="+", choices=sorted(LISTS), help="a named set from prompts.py LISTS")
     p.add_argument("--asset", nargs="+", help="asset names from prompts.py")
     p.add_argument("--prompt", nargs="+", help='free text, or "AssetName=text" to tie it to an asset')
     p.add_argument("--quality", choices=QUALITY, default=QUALITY_DEFAULT,

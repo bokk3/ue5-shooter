@@ -1,6 +1,7 @@
 # (batch folder, category folder, asset name, prompt) for every Trellis prompt that was handed out.
 B1, B2, B3, B4 = "01_Weapons", "02_Attachments", "03_OperatorGear", "04_GameplayItems"
 B5, B6, B7, B8 = "05_Favela", "06_FavelaCoastal", "07_Industrial", "08_RangeHangar"
+B9 = "09_CargoShip"  # mission two, see Docs/MISSION_2_ASSETS.md
 
 PROMPTS = [
     (B1, "Weapons", "NF98_Carbine", "modern tactical 5.56 assault carbine, black polymer and steel, M-LOK handguard, collapsible stock, no magazine, side view barrel pointing right"),
@@ -170,4 +171,92 @@ PROMPTS = [
     (B8, "Hangar", "CeilingLight", "hangar ceiling industrial light fixture"),
     (B8, "Cover", "SandbagStack", "stack of olive drab sandbags"),
     (B8, "Hangar", "FoldingChair", "metal folding chair"),
+
+    # mission two, wave 1
+    (B9, "Deck", "Boat_BoardingRIB", "black military rigid inflatable boat with one outboard motor and a small center console, empty"),
+    (B9, "Ship", "Ship_WatertightDoor", "closed heavy steel watertight ship door with rounded corners, six locking levers and a small round window, worn grey paint"),
+    (B9, "Ship", "Ship_BulkheadLight", "oval marine bulkhead lamp with thick glass dome behind a chunky steel guard, brass housing"),
+    (B9, "Ship", "Ship_AlarmBeacon", "rotating warning beacon lamp, red dome on a short black round base"),
+    (B9, "Deck", "Deck_Searchlight", "marine searchlight, one large round drum lamp on a steel yoke pedestal, worn grey paint"),
+    (B9, "Deck", "Deck_MooringWinch", "ship deck mooring winch, one large steel drum wound with thick rope on a heavy green base"),
+    (B9, "Deck", "Deck_Bollards", "two short thick steel mooring bollards on one base plate, chipped black paint and rust"),
+    (B9, "Deck", "Container20_Reefer", "white 20 foot refrigerated shipping container closed, cooling unit with round fan on the front end, rust streaks"),
+    (B9, "Crew", "Crew_BunkBed", "two level steel ship bunk bed with thin mattresses and rumpled grey blankets"),
+    (B9, "Crew", "Crew_MessTable", "rectangular ship mess hall table with four round stools fixed to its steel base"),
+    (B9, "Bridge", "Bridge_Helm", "ship helm stand, grey steel pedestal console with a small black steering wheel and one throttle lever"),
+    (B9, "Bridge", "Bridge_Console", "wide ship bridge control console desk with a sloped panel full of buttons and dark screens, grey steel"),
+    (B9, "Bridge", "Bridge_Radar", "marine radar console, upright grey cabinet with one large round dark screen on a sloped top"),
+    (B9, "Engine", "Engine_MainDiesel", "huge marine diesel engine, long block with a row of cylinder heads and one fat exhaust pipe on top, green painted steel with oil stains"),
+    (B9, "Engine", "Engine_ControlDesk", "vintage engine room control desk with a sloped panel of round gauges and switches, pale green steel"),
+    (B9, "Engine", "Engine_Boiler", "horizontal cylindrical steam boiler on two saddle feet with a round riveted front door, dark steel"),
+    (B9, "Engine", "Engine_ValveWheel", "round red cast iron hand wheel with five spokes, wheel only, isolated"),
+    (B9, "Engine", "Engine_BreakerSwitch", "grey electrical knife switch box with one large red handle on the side, wall mounted"),
+    (B9, "Hold", "Hold_WoodCrate", "large closed wooden cargo crate with steel corner brackets, weathered planks"),
+    (B9, "Hold", "Hold_ContainmentPod", "sci-fi containment chamber, upright thick dark steel cylinder with heavy bolted rings and one narrow glowing cyan window"),
+    (B9, "Hold", "Hold_FermiCore", "sci-fi artifact, dark metal sphere with deep glowing cyan cracks, sphere only, isolated"),
+    (B9, "Hold", "Hold_CoreCradle", "empty sci-fi pedestal, round heavy steel base with three thick curved claws pointing up, nothing inside"),
+    (B9, "Escape", "Escape_Lifeboat", "enclosed free fall lifeboat, bright orange torpedo shaped hull with a small raised cockpit and tiny windows"),
+
+    # mission two, wave 2
+    (B9, "Deck", "Container20_Tank", "20 foot tank container, one white cylindrical tank inside a thick rectangular steel frame"),
+    (B9, "Deck", "Deck_Crane", "ship deck crane, thick round pedestal with a closed cab and one solid box beam boom, yellow painted steel"),
+    (B9, "Deck", "Deck_RadarBar", "marine radar antenna, long flat white horizontal bar on a round motor housing"),
+    (B9, "Deck", "Deck_SatDome", "white marine satellite radome, smooth egg shaped dome on a short round pedestal"),
+    (B9, "Deck", "Deck_VentCowl", "old ship ventilation cowl, curved funnel shaped air intake on a vertical pipe, white paint with rust streaks"),
+    (B9, "Deck", "Deck_LifeRaft", "white fiberglass life raft canister, horizontal capsule shape resting in a steel cradle"),
+    (B9, "Ship", "Ship_LifeRing", "orange life ring buoy with white bands, flat front view"),
+    (B9, "Ship", "Ship_Extinguisher", "red fire extinguisher with black hose and steel bracket"),
+    (B9, "Ship", "Ship_HoseReel", "fire hose reel, red steel drum wound with black hose, wall mounted"),
+    (B9, "Ship", "Ship_Porthole", "round brass ship porthole window with a thick bolted ring and dark glass, flat front view"),
+    (B9, "Ship", "Ship_PAHorn", "grey marine loudspeaker horn on a small wall bracket"),
+    (B9, "Ship", "Ship_DeckHatch", "round steel deck hatch cover with a hand wheel on top, closed, grey paint"),
+    (B9, "Crew", "Crew_Stove", "stainless steel ship galley stove with four burners and one big cooking pot"),
+    (B9, "Crew", "Crew_Fridge", "dented stainless steel double door kitchen refrigerator, closed"),
+    (B9, "Crew", "Crew_CRTTV", "old small CRT television with rounded dark screen and dial knobs, beige plastic"),
+    (B9, "Crew", "Crew_Oilskin", "yellow oilskin raincoat with hood hanging on a steel wall hook, empty"),
+    (B9, "Bridge", "Bridge_Telegraph", "brass ship engine order telegraph, round dial head with one handle on a tall pedestal"),
+    (B9, "Bridge", "Bridge_CaptainChair", "ship captain chair, high back black leather seat with armrests on one steel pedestal"),
+    (B9, "Bridge", "Bridge_ChartTable", "wooden ship chart table with wide flat drawers and one large paper sea chart on top"),
+    (B9, "Engine", "Engine_PipeManifold", "industrial pipe manifold, one thick horizontal pipe with four red valve wheels in a row, grey steel"),
+    (B9, "Engine", "Engine_FuelPump", "electric centrifugal pump coupled to a motor on one steel base plate, blue paint and grease"),
+    (B9, "Engine", "Engine_GaugePanel", "steel wall panel with nine round pressure gauges in three rows, flat front view"),
+    (B9, "Engine", "Engine_Turbocharger", "large marine engine turbocharger, snail shaped cast iron housing, isolated"),
+    (B9, "Hold", "Hold_LabTerminal", "rugged mobile computer workstation, black wheeled case standing upright with one open screen and keyboard"),
+    (B9, "Hold", "Hold_CryoUnit", "industrial cryogenic tank, upright white cylinder covered in frost with one thick pipe on top"),
+    (B9, "Hold", "Hold_CoveredCar", "car completely covered by a grey canvas tarpaulin"),
+    (B9, "Hold", "Hold_CoffeeSack", "one full burlap coffee sack lying flat, tied shut"),
+    (B9, "Escape", "Escape_LifeVest", "orange marine life jacket with white reflective strips, empty, flat front view"),
+
+    # mission two, wave 3
+    (B9, "Crew", "Crew_WallShrine", "small wooden wall shrine box with two white candles and a blue ceramic saint figurine"),
+    (B9, "Crew", "Crew_CoffeePot", "dented blue enamel coffee pot"),
+    (B9, "Crew", "Crew_DuffelBag", "worn olive canvas duffel bag, full, lying on its side"),
+    (B9, "Crew", "Crew_Accordion", "old red accordion, closed"),
+    (B9, "Bridge", "Bridge_VHFRadio", "marine VHF radio box with a black hand microphone clipped on its side"),
+    (B9, "Engine", "Engine_ShaftBearing", "propeller shaft bearing block, heavy split round steel housing on a wide foot"),
+    (B9, "Hold", "Hold_HazmatSuit", "empty orange hazmat suit with clear visor hanging from a steel hook"),
+    (B9, "Gear", "Gear_WatchCap", "black knitted wool watch cap, rolled brim, no head"),
+    (B9, "Gear", "Gear_HardHat", "dirty white safety hard hat, no head"),
 ]
+
+# Named sets for `studio.py submit --list NAME`: mission two in the order it needs them.
+LISTS = {
+    "m2-wave1": [
+        "Boat_BoardingRIB", "Ship_WatertightDoor", "Ship_BulkheadLight", "Ship_AlarmBeacon", "Deck_Searchlight",
+        "Deck_MooringWinch", "Deck_Bollards", "Container20_Reefer", "Crew_BunkBed", "Crew_MessTable", "Bridge_Helm",
+        "Bridge_Console", "Bridge_Radar", "Engine_MainDiesel", "Engine_ControlDesk", "Engine_Boiler",
+        "Engine_ValveWheel", "Engine_BreakerSwitch", "Hold_WoodCrate", "Hold_ContainmentPod", "Hold_FermiCore",
+        "Hold_CoreCradle", "Escape_Lifeboat",
+    ],
+    "m2-wave2": [
+        "Container20_Tank", "Deck_Crane", "Deck_RadarBar", "Deck_SatDome", "Deck_VentCowl", "Deck_LifeRaft",
+        "Ship_LifeRing", "Ship_Extinguisher", "Ship_HoseReel", "Ship_Porthole", "Ship_PAHorn", "Ship_DeckHatch",
+        "Crew_Stove", "Crew_Fridge", "Crew_CRTTV", "Crew_Oilskin", "Bridge_Telegraph", "Bridge_CaptainChair",
+        "Bridge_ChartTable", "Engine_PipeManifold", "Engine_FuelPump", "Engine_GaugePanel", "Engine_Turbocharger",
+        "Hold_LabTerminal", "Hold_CryoUnit", "Hold_CoveredCar", "Hold_CoffeeSack", "Escape_LifeVest",
+    ],
+    "m2-wave3": [
+        "Crew_WallShrine", "Crew_CoffeePot", "Crew_DuffelBag", "Crew_Accordion", "Bridge_VHFRadio",
+        "Engine_ShaftBearing", "Hold_HazmatSuit", "Gear_WatchCap", "Gear_HardHat",
+    ],
+}
