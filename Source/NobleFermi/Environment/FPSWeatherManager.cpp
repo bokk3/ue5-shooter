@@ -66,6 +66,27 @@ void AFPSWeatherManager::BeginPlay()
 	}
 }
 
+void AFPSWeatherManager::UseNightRain(UMaterialInterface* Material, int32 Count)
+{
+	if (!Material || !RainStreaksISM)
+	{
+		return;
+	}
+	NightRain = UMaterialInstanceDynamic::Create(Material, this);
+	RainStreaksISM->SetMaterial(0, NightRain);
+	NumRainInstances = Count;
+	StreakScale = FVector2D(0.0045, 0.62);
+	InitializeRainInstances();
+}
+
+void AFPSWeatherManager::SetRainGlow(float Glow)
+{
+	if (NightRain)
+	{
+		NightRain->SetScalarParameterValue(TEXT("Glow"), Glow);
+	}
+}
+
 void AFPSWeatherManager::InitializeRainInstances()
 {
 	if (!RainStreaksISM)
@@ -118,6 +139,10 @@ void AFPSWeatherManager::UpdateRainInstances(float DeltaTime)
 	{
 		return;
 	}
+	if (RainStreaksISM->GetInstanceCount() != RainParticleData.Num())
+	{
+		InitializeRainInstances();  // it starts raining again after a dry spell
+	}
 
 	APlayerCameraManager* CamMgr = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	const FVector CamLoc = CamMgr ? CamMgr->GetCameraLocation() : GetActorLocation();
@@ -163,7 +188,12 @@ void AFPSWeatherManager::UpdateRainInstances(float DeltaTime)
 		FTransform T;
 		T.SetLocation(WorldPos);
 		T.SetRotation(StreakRotation.Quaternion());
-		T.SetScale3D(FVector(0.0028f, 0.0028f, 0.32f * P.LengthScale * RainIntensity));
+		T.SetScale3D(FVector(StreakScale.X, StreakScale.X, StreakScale.Y * P.LengthScale * RainIntensity));
+		// Night rain glows, so a drop right in front of the lens would be a white bar.
+		if ((NightRain && FVector::DistSquared(WorldPos, CamLoc) < FMath::Square(130.0f)) || (IsSheltered && IsSheltered(WorldPos)))
+		{
+			T.SetScale3D(FVector::ZeroVector);
+		}
 
 		RainStreaksISM->UpdateInstanceTransform(i, T, false, false, false);
 	}

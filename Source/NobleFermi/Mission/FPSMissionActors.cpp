@@ -1,4 +1,5 @@
 #include "Mission/FPSMissionActors.h"
+#include "Mission/FPSMissionSetPieces.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Character/FPSCharacter.h"
 #include "Components/AudioComponent.h"
@@ -13,6 +14,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Environment/FPSWeatherManager.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "Algo/AnyOf.h"
@@ -80,6 +82,8 @@ AFPSMissionAtmosphere::AFPSMissionAtmosphere()
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Heat(TEXT("/Game/NobleFermi/FX/M_FX_Heat.M_FX_Heat"));
 	HeatMaterial = Heat.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Rain(TEXT("/Game/NobleFermi/FX/M_FX_Rain.M_FX_Rain"));
+	RainMaterial = Rain.Object;
 }
 
 void AFPSMissionAtmosphere::BeginPlay()
@@ -122,17 +126,50 @@ void AFPSMissionAtmosphere::BeginPlay()
 				HotProps.Emplace(Prop, Heat);
 			}
 		}
-		if (It->ActorHasTag(TEXT("Flicker")))
+		for (const FName& Tag : It->Tags)
+		{
+			FString Kind, Value;
+			if (Tag.ToString().Split(TEXT(":"), &Kind, &Value))
+			{
+				if (Kind == TEXT("Spin"))
+				{
+					Spinning.Emplace(*It, FCString::Atof(*Value));
+				}
+				else if (Kind == TEXT("Heat") && It->FindComponentByClass<UMeshComponent>())
+				{
+					HotProps.Emplace(It->FindComponentByClass<UMeshComponent>(), FCString::Atof(*Value));
+				}
+			}
+		}
+		const bool bTube = It->ActorHasTag(TEXT("Tube")), bAlarm = It->ActorHasTag(TEXT("Alarm"));
+		if (bTube || bAlarm || It->ActorHasTag(TEXT("Flicker")))
 		{
 			if (UPointLightComponent* Light = It->FindComponentByClass<UPointLightComponent>())
 			{
 				FFlicker& Flicker = Flickers.AddDefaulted_GetRef();
 				Flicker.Light = Light;
+				Flicker.Kind = bTube ? EFlicker::Tube : bAlarm ? EFlicker::Alarm : EFlicker::Fire;
 				Flicker.BaseIntensity = Light->Intensity;
 				Flicker.Phase = FMath::FRandRange(0.0f, 50.0f);
 			}
 		}
 	}
+
+	for (const FFPSMissionMood& Mood : Moods)
+	{
+		bRains |= Mood.Rain > 0.0f;
+	}
+	if (bRains)
+	{
+		Weather = World->SpawnActor<AFPSWeatherManager>();
+		if (Weather.IsValid())
+		{
+			Weather->RainIntensity = 0.0f;
+			Weather->UseNightRain(RainMaterial, 620);
+			Weather->IsSheltered = [World](const FVector& Point) { return AFPSMissionRoom::At(World, Point) != nullptr; };
+		}
+	}
+	NextFlash = LightningEvery * 0.4f;
 
 	auto StartLoop = [this](USoundBase* Sound) -> UAudioComponent*
 	{
@@ -150,10 +187,8 @@ void AFPSMissionAtmosphere::BeginPlay()
 		KeyLight.IsValid() ? 1 : 0, SkyLight.IsValid() ? 1 : 0, Fog.IsValid() ? 1 : 0, SkyMaterials.Num(), Flickers.Num(), Moods.Num());
 }
 
-namespace
+FFPSMissionMood FFPSMissionMood::Blend(const FFPSMissionMood& A, const FFPSMissionMood& B, float T)
 {
-	FFPSMissionMood BlendMoods(const FFPSMissionMood& A, const FFPSMissionMood& B, float T)
-	{
 		FFPSMissionMood Out;
 		Out.X = FMath::Lerp(A.X, B.X, T);
 		Out.FogDensity = FMath::Lerp(A.FogDensity, B.FogDensity, T);
@@ -167,8 +202,9 @@ namespace
 		Out.JungleSound = FMath::Lerp(A.JungleSound, B.JungleSound, T);
 		Out.TownSound = FMath::Lerp(A.TownSound, B.TownSound, T);
 		Out.SeaSound = FMath::Lerp(A.SeaSound, B.SeaSound, T);
+		Out.Rain = FMath::Lerp(A.Rain, B.Rain, T);
+		Out.Lightning = FMath::Lerp(A.Lightning, B.Lightning, T);
 		return Out;
-	}
 }
 
 FFPSMissionMood AFPSMissionAtmosphere::SampleMood(float X) const
@@ -187,19 +223,121 @@ FFPSMissionMood AFPSMissionAtmosphere::SampleMood(float X) const
 		const FFPSMissionMood& B = Moods[Index];
 		if (X <= B.X)
 		{
-			return BlendMoods(A, B, FMath::SmoothStep(0.0f, 1.0f, (X - A.X) / FMath::Max(1.0f, B.X - A.X)));
+			return FFPSMissionMood::Blend(A, B, FMath::SmoothStep(0.0f, 1.0f, (X - A.X) / FMath::Max(1.0f, B.X - A.X)));
 		}
 	}
 	return Moods.Last();
 }
 
+FFPSMissionMood AFPSMissionAtmosphere::MoodAt(const FVector& View)
+{
+	const UWorld* World = GetWorld();
+	const FFPSMissionMood Open = SampleMood(View.X);
+	FFPSMissionMood Mood = Open;
+
+	// Between two rooms (a thick wall, the camera in a door frame) the last one still counts; out of doors is only where no
+	// room is anywhere near.
+	AFPSMissionRoom* Now = AFPSMissionRoom::At(World, View);
+	if (Now != Room.Get())
+	{
+		if (AFPSMissionRoom* Old = Room.Get())
+		{
+			Old->SetHeard(false);
+		}
+		if (Now)
+		{
+			Now->SetHeard(true);
+		}
+		Room = Now;
+	}
+	float Draft = 0.0f;
+	if (Now)
+	{
+		Mood = Now->GetMood();
+		// An open door lets the weather in.
+		Draft = AFPSMissionDoor::OpenNear(World, View, true);
+		Mood.JungleSound = FMath::Lerp(Mood.JungleSound, Open.JungleSound, Draft * 0.7f);
+		Mood.TownSound = FMath::Lerp(Mood.TownSound, Open.TownSound, Draft * 0.7f);
+		Mood.SeaSound = FMath::Lerp(Mood.SeaSound, Open.SeaSound, Draft * 0.7f);
+		Mood.Lightning = FMath::Max(Mood.Lightning, Open.Lightning * Draft * 0.4f);
+	}
+	Mood.Rain = !Now || Now->bSeesOutside || Draft > 0.0f ? Open.Rain : 0.0f;
+
+	if (const AFPSMissionSteam* Steam = AFPSMissionSteam::At(World, View))
+	{
+		const float Light = AFPSMissionSteam::GetLight(Mood.SkyLight);
+		const float Density = Steam->GetDensity();
+		Mood.FogDensity = FMath::Lerp(Mood.FogDensity, Steam->FogDensity, Density * Density);
+		Mood.FogStart = FMath::Lerp(Mood.FogStart, 0.0f, Density);
+		Mood.FogColor = FMath::Lerp(Mood.FogColor, Steam->Color * Light, FMath::Sqrt(Density));
+	}
+	if (AFPSMissionWater::DepthAt(World, View) > 0.0f)
+	{
+		Mood.FogDensity = 3.0f;
+		Mood.FogStart = 0.0f;
+		Mood.FogColor = FLinearColor(0.004f, 0.016f, 0.018f);
+		SnapFrames = FMath::Max(SnapFrames, 1);  // through the surface is not a gradual thing
+	}
+	return Mood;
+}
+
+void AFPSMissionAtmosphere::Strike()
+{
+	FlashAge = 0.0f;
+	ThunderDelay = FMath::FRandRange(0.5f, 2.8f);
+	NextFlash = LightningEvery * FMath::FRandRange(0.5f, 1.6f);
+}
+
+void AFPSMissionAtmosphere::OnMissionEvent(FName Event)
+{
+	if (Event == TEXT("Lightning"))
+	{
+		Strike();
+	}
+}
+
+void AFPSMissionAtmosphere::UpdateStorm(const FVector& View, float DeltaSeconds)
+{
+	if (AFPSWeatherManager* Rain = Weather.Get())
+	{
+		Rain->RainIntensity = Current.Rain;
+		Rain->SetRainGlow(1.0f + 5.0f * Flash);
+	}
+	if (LightningEvery > 0.0f)
+	{
+		NextFlash -= DeltaSeconds;
+		if (NextFlash <= 0.0f)
+		{
+			Strike();
+		}
+	}
+	// Two strokes close together and a third, weaker one.
+	FlashAge += DeltaSeconds;
+	Flash = 0.0f;
+	for (const FVector2f& Stroke : { FVector2f(0.0f, 0.75f), FVector2f(0.13f, 1.0f), FVector2f(0.42f, 0.45f) })
+	{
+		Flash = FMath::Max(Flash, FlashAge >= Stroke.X ? Stroke.Y * FMath::Exp(-(FlashAge - Stroke.X) * 11.0f) : 0.0f);
+	}
+	if (ThunderDelay >= 0.0f)
+	{
+		ThunderDelay -= DeltaSeconds;
+		if (ThunderDelay < 0.0f && Thunder.Num() > 0)
+		{
+			UGameplayStatics::PlaySound2D(this, Thunder[FMath::RandRange(0, Thunder.Num() - 1)], FMath::Lerp(0.35f, 1.0f, Room.IsValid() ? Current.Lightning : 1.0f),
+				FMath::FRandRange(0.85f, 1.05f) * (Room.IsValid() ? 0.8f : 1.0f));
+		}
+	}
+}
+
 void AFPSMissionAtmosphere::ApplyMood(const FFPSMissionMood& Mood)
 {
+	const float Bolt = Flash * Mood.Lightning;
+	const FLinearColor BoltColor(0.72f, 0.84f, 1.0f);
 	if (UExponentialHeightFogComponent* FogComponent = Fog.Get())
 	{
 		FogComponent->SetFogDensity(Mood.FogDensity);
 		FogComponent->SetStartDistance(Mood.FogStart);
-		FogComponent->SetFogInscatteringColor(Mood.FogColor);
+		FogComponent->SetFogInscatteringColor(Mood.FogColor + BoltColor * (Bolt * 0.10f));
 		if (bVolumetric)
 		{
 			// The volume takes its colour from the lights; this is the part of the night sky that it would miss.
@@ -208,15 +346,15 @@ void AFPSMissionAtmosphere::ApplyMood(const FFPSMissionMood& Mood)
 	}
 	if (UDirectionalLightComponent* Light = KeyLight.Get())
 	{
-		Light->SetIntensity(Mood.KeyLight);
-		Light->SetLightColor(Mood.KeyColor);
+		Light->SetIntensity(Mood.KeyLight + Bolt * LightningPower);
+		Light->SetLightColor(FMath::Lerp(Mood.KeyColor, BoltColor, FMath::Min(1.0f, Bolt * 3.0f)));
 		// The moon stands behind the player in the jungle; the sun comes up over the sea ahead.
 		const FVector MoonDirection(0.35, -0.55, -0.62), SunDirection(-0.92, -0.26, -0.30);
 		Light->SetWorldRotation(FMath::Lerp(MoonDirection, SunDirection, FMath::SmoothStep(0.45f, 0.95f, Mood.Dawn)).Rotation());
 	}
 	if (USkyLightComponent* Sky = SkyLight.Get())
 	{
-		Sky->SetIntensity(Mood.SkyLight);
+		Sky->SetIntensity(Mood.SkyLight + Bolt * LightningPower * 0.25f);
 		Sky->SetLightColor(FMath::Lerp(FLinearColor(0.30f, 0.52f, 1.0f), FLinearColor(1.0f, 0.74f, 0.66f), Mood.Dawn * Mood.Dawn));
 	}
 	for (UMaterialInstanceDynamic* Material : SkyMaterials)
@@ -429,9 +567,13 @@ void AFPSMissionAtmosphere::Tick(float DeltaSeconds)
 		return;
 	}
 	const FVector View = PC->PlayerCameraManager->GetCameraLocation();
-	const FFPSMissionMood Target = SampleMood(View.X);
-	Current = bSnap ? Target : BlendMoods(Current, Target, FMath::Clamp(DeltaSeconds * 1.2f, 0.0f, 1.0f));
-	bSnap = false;
+	const bool bWasInside = Room.IsValid();
+	const FFPSMissionMood Target = MoodAt(View);
+	// Along the jungle path the light changes slowly; through a door it is there in under a second.
+	const float Pace = bWasInside || Room.IsValid() ? 4.0f : 1.2f;
+	Current = SnapFrames > 0 ? Target : FFPSMissionMood::Blend(Current, Target, FMath::Clamp(DeltaSeconds * Pace, 0.0f, 1.0f));
+	SnapFrames = FMath::Max(0, SnapFrames - 1);
+	UpdateStorm(View, DeltaSeconds);
 	ApplyMood(Current);
 
 	const bool bFight = CombatLevel >= 0.75f;
@@ -452,12 +594,28 @@ void AFPSMissionAtmosphere::Tick(float DeltaSeconds)
 
 	UpdateHeat(DeltaSeconds);
 
+	for (const TPair<TWeakObjectPtr<AActor>, float>& Spin : Spinning)
+	{
+		if (AActor* Actor = Spin.Key.Get(); Actor && !Actor->IsHidden())
+		{
+			Actor->AddActorWorldRotation(FRotator(0.0f, Spin.Value * DeltaSeconds, 0.0f));
+		}
+	}
+
 	const float Time = GetWorld()->GetTimeSeconds();
 	for (const FFlicker& Flicker : Flickers)
 	{
 		UPointLightComponent* Light = Flicker.Light.Get();
 		if (Light && FVector::DistSquared(Light->GetComponentLocation(), View) < FMath::Square(4000.0f))
 		{
+			if (Flicker.Kind != EFlicker::Fire)
+			{
+				// A tube drops out now and then, with a few stutters; an alarm light breathes.
+				const float Slow = FMath::PerlinNoise1D(Time * 0.9f + Flicker.Phase), Fast = FMath::PerlinNoise1D(Time * 19.0f + Flicker.Phase);
+				const float Level = Flicker.Kind == EFlicker::Alarm ? FMath::Square(0.5f + 0.5f * FMath::Sin(Time * 6.0f)) : Slow > 0.18f ? (Fast > 0.0f ? 0.08f : 0.8f) : 1.0f;
+				Light->SetIntensity(Flicker.BaseIntensity * Level * (bNightVision ? 1.7f : 1.0f));
+				continue;
+			}
 			const float Noise = FMath::PerlinNoise1D(Time * 5.0f + Flicker.Phase) * 0.35f
 				+ FMath::PerlinNoise1D(Time * 13.0f + Flicker.Phase) * 0.15f;
 			Light->SetIntensity(Flicker.BaseIntensity * (1.0f + Noise) * (bNightVision ? 1.7f : 1.0f));

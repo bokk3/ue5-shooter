@@ -17,6 +17,7 @@ enum class EFPSGraphicsOption : uint8
 	ContactShadows,
 	Bloom,
 	SuperResolution,
+	ShipRoll,  // comfort, not looks: no preset touches it
 	Count
 };
 

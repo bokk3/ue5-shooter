@@ -1,6 +1,7 @@
 #include "Mission/FPSMissionGameMode.h"
 #include "Mission/FPSGuardBrainComponent.h"
 #include "Mission/FPSMissionActors.h"
+#include "Mission/FPSMissionSetPieces.h"
 #include "Mission/FPSMissionTravel.h"
 #include "Mission/FPSMissionWidget.h"
 #include "Camera/CameraActor.h"
@@ -73,6 +74,11 @@ void AFPSMissionGameMode::BeginPlay()
 		{
 			Route = FoundRoute;
 		}
+	}
+	if (Atmosphere)
+	{
+		View.Title = Atmosphere->Title;
+		View.Subtitle = Atmosphere->Subtitle;
 	}
 	ApplyLaptopBaseline();
 
@@ -261,6 +267,14 @@ void AFPSMissionGameMode::RaiseEvent(FName Event)
 			It->SetActorHiddenInGame(false);
 			It->SetActorEnableCollision(true);
 		}
+		if (AFPSMissionSetPiece* Piece = Cast<AFPSMissionSetPiece>(*It))
+		{
+			Piece->Hear(Event);
+		}
+	}
+	if (Atmosphere)
+	{
+		Atmosphere->OnMissionEvent(Event);
 	}
 	UE_LOG(LogTemp, Log, TEXT("[Mission] event %s: %d guards on the way, %d level pieces removed"), *Event.ToString(), Spawns, Removed);
 }
@@ -556,7 +570,7 @@ void AFPSMissionGameMode::UpdatePlayer(float DeltaSeconds)
 	{
 		if (PC->WasInputKeyJustPressed(EKeys::Enter))
 		{
-			FPSMissionTravel::OpenMission(this);
+			FPSMissionTravel::Restart(this);
 		}
 		else if (PC->WasInputKeyJustPressed(EKeys::BackSpace))
 		{
@@ -582,6 +596,19 @@ void AFPSMissionGameMode::UpdatePlayer(float DeltaSeconds)
 		}
 	}
 	UFPSGuardBrainComponent::bPlayerLightOn = bFlashlightOn;
+
+	View.UsePrompt.Reset();
+	if (View.GoalProgress < 0.0f)  // a goal in reach has the [E] key
+	{
+		if (AFPSMissionDoor* Door = AFPSMissionDoor::FindUsable(GetWorld(), Player->GetActorLocation(), PC->GetControlRotation().Vector()))
+		{
+			View.UsePrompt = Door->GetPrompt();
+			if (PC->WasInputKeyJustPressed(EKeys::E))
+			{
+				Door->Use();
+			}
+		}
+	}
 
 	// The rifle is suppressed, so the jungle can be cleared quietly; the other weapons wake everyone up.
 	if (AFPSWeaponBase* Rifle = Player->InventoryComponent ? Player->InventoryComponent->GetPrimaryWeapon() : nullptr)
@@ -663,6 +690,7 @@ void AFPSMissionGameMode::UpdateGoal(float DeltaSeconds)
 			GoalTimer += bInside ? DeltaSeconds : 0.0f;
 			View.bHoldPaused = !bInside;
 			View.GoalPrompt = Zone->GoalPrompt;
+			View.StayText = Zone->StayText;
 			View.HoldRemaining = FMath::Max(0.0f, Zone->GoalSeconds - GoalTimer);
 		}
 		if (GoalTimer >= Zone->GoalSeconds)
@@ -771,6 +799,29 @@ void AFPSMissionGameMode::TickTour(float DeltaSeconds)
 		}
 		TestTimer = 0.0f;
 		TestFrames = 0;
+		// "Raise:<Event>" and "Wait:<seconds>" on a camera: what has to happen before the picture. "Late:<Event>" comes just before it.
+		TestLate = NAME_None;
+		TestWait = 0.0f;
+		bTestShot = false;
+		for (const FName& Tag : Camera->Tags)
+		{
+			FString Kind, Value;
+			if (Tag.ToString().Split(TEXT(":"), &Kind, &Value))
+			{
+				if (Kind == TEXT("Raise"))
+				{
+					RaiseEvent(FName(*Value));
+				}
+				else if (Kind == TEXT("Late"))
+				{
+					TestLate = FName(*Value);
+				}
+				else if (Kind == TEXT("Wait"))
+				{
+					TestWait = FCString::Atof(*Value);
+				}
+			}
+		}
 	}
 	if (Atmosphere && FParse::Param(FCommandLine::Get(), TEXT("NFMissionNight")) && !Atmosphere->IsNightVisionOn())
 	{
@@ -778,7 +829,12 @@ void AFPSMissionGameMode::TickTour(float DeltaSeconds)
 	}
 	++TestFrames;
 	TestTimer += FApp::GetDeltaTime();
-	if (TestFrames == 45)
+	if (TestFrames == 35 && !TestLate.IsNone())
+	{
+		RaiseEvent(TestLate);
+		TestLate = NAME_None;
+	}
+	if (!bTestShot && TestFrames >= 45 && TestTimer >= TestWait)
 	{
 		FString Name = Camera->GetName();
 		for (const FName& Tag : Camera->Tags)
@@ -788,10 +844,12 @@ void AFPSMissionGameMode::TickTour(float DeltaSeconds)
 				Name = Tag.ToString();
 			}
 		}
-		UE_LOG(LogTemp, Log, TEXT("[MissionTour] %s: %.1f fps at %s"), *Name, 45.0f / FMath::Max(0.001f, TestTimer), *Camera->GetActorLocation().ToCompactString());
+		UE_LOG(LogTemp, Log, TEXT("[MissionTour] %s: %.1f fps at %s"), *Name, TestFrames / FMath::Max(0.001f, TestTimer), *Camera->GetActorLocation().ToCompactString());
 		FScreenshotRequest::RequestScreenshot(FPaths::Combine(MissionShotDir(), Name + TEXT(".png")), false, false);
+		bTestShot = true;
+		TestFrames = 45;
 	}
-	else if (TestFrames > 50)
+	else if (bTestShot && TestFrames > 50)
 	{
 		++TestStep;
 		TestFrames = 0;
@@ -851,6 +909,17 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 			Route->Points.Num(), *Player->GetActorLocation().ToCompactString(), Player->GetHealthComponent()->GetCurrentHealth(),
 			Player->GetHealthComponent()->GetCurrentShield(), Guards.Num(), 1.0f / FMath::Max(0.001f, (float)FApp::GetDeltaTime()),
 				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		FString Sounds;
+		for (TActorIterator<AFPSMissionSound> It(GetWorld()); It; ++It)
+		{
+			Sounds += It->GetLoudness() > 0.0f ? FString::Printf(TEXT("  %s %.2f"), *It->GetActorNameOrLabel(), It->GetLoudness()) : FString();
+		}
+		const AFPSMissionRoom* Room = AFPSMissionRoom::At(GetWorld(), PC->PlayerCameraManager->GetCameraLocation());
+		const AFPSMissionSteam* Steam = AFPSMissionSteam::At(GetWorld(), Player->GetActorLocation());
+		const FVector Feet = Player->GetActorLocation() - FVector(0.0f, 0.0f, 88.0f);
+		UE_LOG(LogTemp, Log, TEXT("[MissionPlay]    in %s, steam %.2f, water %.0f cm (speed x%.2f), view rolled %.1f deg%s"), Room ? *Room->GetActorNameOrLabel() : TEXT("the open"),
+			Steam ? Steam->GetDensity() : 0.0f, AFPSMissionWater::DepthAt(GetWorld(), Feet), AFPSMissionWater::WadeSpeed(GetWorld(), Feet),
+			PC->PlayerCameraManager->GetCameraRotation().Roll, *Sounds);
 		++TestStep;
 		// One picture with night vision on, in the jungle.
 		static const bool bNight = FParse::Param(FCommandLine::Get(), TEXT("NFMissionNight"));  // or all the way
@@ -988,6 +1057,10 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 	}
 
 	const FVector Direction = (Goal - Here).GetSafeNormal2D();
+	if (AFPSMissionDoor* Door = AFPSMissionDoor::FindUsable(GetWorld(), Here, Direction); Door && !Door->IsOpen())
+	{
+		Door->Use();
+	}
 	PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(-6.0f, Direction.Rotation().Yaw, 0.0f), DeltaSeconds, 5.0f));
 	Player->AddMovementInput(Direction, 1.0f);
 

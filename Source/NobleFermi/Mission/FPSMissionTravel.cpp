@@ -74,6 +74,16 @@ void FPSMissionTravel::OpenMission(const UObject* Context)
 	}
 }
 
+void FPSMissionTravel::Restart(const UObject* Context)
+{
+	const UWorld* World = Context ? Context->GetWorld() : nullptr;
+	const FString Map = World ? UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) : FString(MissionMap);
+	if (!OpenInNewProcess(*Map, MissionMode))
+	{
+		UGameplayStatics::OpenLevel(Context, FName(*Map), true, MissionMode);
+	}
+}
+
 void FPSMissionTravel::OpenMenu(const UObject* Context)
 {
 	if (!OpenInNewProcess(MenuMap, MenuMode))

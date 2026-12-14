@@ -44,6 +44,7 @@ namespace
 		{ TEXT("ContactShadows"), TEXT("CONTACT SHADOWS"), TEXT("Tiny shadows of small things, such as leaves and straps, that shadow maps miss."), TEXT("Light to moderate."), nullptr },
 		{ TEXT("Bloom"), TEXT("BLOOM"), TEXT("Bright lights glow."), TEXT("Light."), nullptr },
 		{ TEXT("SuperResolution"), TEXT("TSR ANTI-ALIASING"), TEXT("Builds a sharp, steady picture from several frames. Off: a simple and much cheaper edge filter."), TEXT("Moderate; heavy on a laptop without its own graphics card."), nullptr },
+		{ TEXT("ShipRoll"), TEXT("ROLLING CAMERA"), TEXT("On a ship the view leans with the waves. Turn it off if it makes you queasy: lamps, water and the horizon keep moving, and nothing else changes."), TEXT("Costs nothing."), nullptr },
 	};
 	static_assert(UE_ARRAY_COUNT(Options) == (int32)EFPSGraphicsOption::Count, "one row per option");
 
@@ -205,6 +206,7 @@ bool UFPSGraphicsOptions::IsWanted(EFPSGraphicsOption Option)
 	case EFPSGraphicsOption::ContactShadows: return LiveValue(TEXT("r.ContactShadows")) > 0;
 	case EFPSGraphicsOption::Bloom: return LiveValue(TEXT("r.BloomQuality")) > 0;
 	case EFPSGraphicsOption::SuperResolution: return LiveValue(TEXT("r.AntiAliasingMethod")) == 4;
+	case EFPSGraphicsOption::ShipRoll: return true;
 	default: return false;
 	}
 }
@@ -417,6 +419,10 @@ void UFPSGraphicsOptions::ApplyPreset(UWorld* World, int32 Preset, float& OutScr
 	// The switches follow the preset again: bounced light from High up, virtual shadows and ray tracing on Ultra.
 	for (const FOptionInfo& Option : Options)
 	{
+		if (&Option == &Info(EFPSGraphicsOption::ShipRoll))
+		{
+			continue;
+		}
 		GConfig->RemoveKey(Section, Option.Key, GGameUserSettingsIni);
 	}
 	GConfig->RemoveKey(Section, TEXT("RenderScale"), GGameUserSettingsIni);

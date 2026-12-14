@@ -62,6 +62,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
 	FString ObjectiveAfterGoal;
 
+	/** Shown while the player is outside the zone of a hold-out. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	FString StayText = TEXT("GET BACK TO THE PIER");
+
 	/** Event raised when the goal is done. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
 	FName DoneEvent;
@@ -183,12 +187,26 @@ struct FFPSMissionMood
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mood")
 	float SeaSound = 0.0f;
+
+	/** 0 = dry, 1 = downpour. Rooms keep it out by themselves. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mood")
+	float Rain = 0.0f;
+
+	/** How much of a lightning flash reaches this place: 1 = open deck, 0.2 = through a porthole. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mood")
+	float Lightning = 0.0f;
+
+	static FFPSMissionMood Blend(const FFPSMissionMood& A, const FFPSMissionMood& B, float T);
 };
 
 /**
  * Blends fog, light, sky and ambience along the mission's X axis as the player moves, so one level runs from a night
  * jungle to dawn at the sea. Drives the level's own directional light, sky light, height fog and the sky and water
- * meshes tagged "MissionSky". Point lights on actors tagged "Flicker" burn like a fire.
+ * meshes tagged "MissionSky". Inside an AFPSMissionRoom the room's own mood counts instead.
+ *
+ * Lights can be tagged "Flicker" (burns like a fire), "Tube" (a fluorescent tube that is failing) or "Alarm" (pulses). An
+ * actor tagged "Spin:<degrees per second>" turns round, "Heat:<0..1.5>" glows in night vision.
+ * The mission event "Lightning" strikes at once.
  */
 UCLASS()
 class NOBLEFERMI_API AFPSMissionAtmosphere : public AActor
@@ -218,6 +236,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Sound")
 	TObjectPtr<USoundBase> CombatLoop;
 
+	/** A flash about this often (seconds), 0 = never. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Storm")
+	float LightningEvery = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Storm")
+	TArray<TObjectPtr<USoundBase>> Thunder;
+
+	/** Key light of a full flash. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Storm")
+	float LightningPower = 9.0f;
+
+	/** The opening title. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	FString Title = TEXT("MARÉ ESCURA");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	FString Subtitle = TEXT("04:12  //  OUTSIDE ROCHA VELHA");
+
 	/** The player's light ([F]), in unitless light units. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
 	float FlashlightIntensity = 9000.0f;
@@ -227,7 +263,9 @@ public:
 	float NightVisionStops = 1.15f;
 
 	/** Snap to the mood at the viewer instead of blending (after a respawn or a camera cut). */
-	void SnapNextFrame() { bSnap = true; }
+	void SnapNextFrame() { SnapFrames = 3; }  // the camera itself may be a frame behind
+
+	void OnMissionEvent(FName Event);
 
 	/** 0 = nobody knows, 1 = open fight. Drives the music. */
 	float CombatLevel = 0.0f;
@@ -241,6 +279,11 @@ public:
 
 private:
 	FFPSMissionMood SampleMood(float X) const;
+
+	/** The mood for this viewpoint: along X or of the room, with the steam or water the camera is in. */
+	FFPSMissionMood MoodAt(const FVector& View);
+	void UpdateStorm(const FVector& View, float DeltaSeconds);
+	void Strike();
 	void ApplyMood(const FFPSMissionMood& Mood);
 
 	/** Lays the heat glow over everyone (the dead cool down) and over running engines and fires; takes it off again when off. */
@@ -249,6 +292,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<class UMaterialInterface> HeatMaterial;
+
+	UPROPERTY()
+	TObjectPtr<class UMaterialInterface> RainMaterial;
 
 	/** One material per step of heat, shared by everything that warm. */
 	UPROPERTY(Transient)
@@ -284,8 +330,20 @@ private:
 	TWeakObjectPtr<class USkyLightComponent> SkyLight;
 	TWeakObjectPtr<class UExponentialHeightFogComponent> Fog;
 
+	TWeakObjectPtr<class AFPSMissionRoom> Room;
+	TWeakObjectPtr<class AFPSWeatherManager> Weather;
+	bool bRains = false;
+	float NextFlash = 8.0f;
+	float FlashAge = 100.0f;
+	float Flash = 0.0f;
+	float ThunderDelay = -1.0f;
+
+	enum class EFlicker : uint8 { Fire, Tube, Alarm };
+	TArray<TPair<TWeakObjectPtr<AActor>, float>> Spinning;
+
 	struct FFlicker
 	{
+		EFlicker Kind = EFlicker::Fire;
 		TWeakObjectPtr<UPointLightComponent> Light;
 		float BaseIntensity = 0.0f;
 		float Phase = 0.0f;
@@ -295,7 +353,7 @@ private:
 	FFPSMissionMood Current;
 	float MusicTension = 0.0f;
 	float MusicCombat = 0.0f;
-	bool bSnap = true;
+	int32 SnapFrames = 3;
 	bool bNightVision = false;
 	bool bVolumetric = false;
 };

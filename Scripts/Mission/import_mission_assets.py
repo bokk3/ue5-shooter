@@ -3,7 +3,7 @@
   .\\Scripts\\run_ue_python.ps1 -Script Scripts\\Mission\\import_mission_assets.py -Tag MissionArt
   set NF_MISSION_STEPS=textures,materials,meshes,audio   (default: all; use "materials" to rebuild only the materials)
 
-Everything lands in /Game/NobleFermi/Mission. Needs make_layout.py, make_textures.py, make_meshes.py and make_audio.py first,
+Everything lands in /Game/NobleFermi/Mission. Needs make_layout.py, make_textures.py, make_meshes.py, make_audio.py and make_storm_audio.py first,
 and the favela kit (Scripts/Favela) for the street textures.
 """
 import glob
@@ -441,7 +441,10 @@ def import_audio():
         name = os.path.splitext(os.path.basename(path))[0]
         run_import(path, SND, name)
         wave = unreal.load_asset(f"{SND}/{name}")
-        wave.set_editor_property("looping", True)
+        loop = name.endswith("_Loop")
+        wave.set_editor_property("looping", loop)
+        if loop:  # a machine out of earshot has to keep running, or it stays silent when you come back
+            wave.set_editor_property("virtualization_mode", unreal.VirtualizationMode.PLAY_WHEN_SILENT)
         eal.save_loaded_asset(wave, only_if_is_dirty=False)
         log(f"sound {name}")
 

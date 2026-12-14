@@ -126,12 +126,23 @@ Rain already exists in the game: `AFPSWeatherManager` has a North Sea storm sett
 
 ## Code the mission needs besides assets
 
-- **Mood per zone.** `AFPSMissionAtmosphere` blends light, fog and sound along X only. A ship has decks above each other,
-  so it needs to look at the zone you are in.
-- **Ship's roll.** Tilt the camera, the horizon and the hanging props a few degrees. Keep the floor level, so walking and
-  guard movement keep working.
-- **Doors that swing** on a mission event. Today an event can only remove or show a level piece.
-- **Rising water** in leg 6, and steam that blocks sight in leg 4.
+Built, for any mission level (`FPSMissionSetPieces.h`; place them from a map script with `Scripts/Mission/level_kit.py`).
+They react to mission events, are single player only, and are all used in the small test ship `L_Mission_SetPieces`
+(`Scripts/Mission/create_set_piece_test.py`).
+
+| Piece | What it does |
+|---|---|
+| `AFPSMissionRoom` | Light, fog and sound per room instead of along X, and a new look on an event (lights out, alarm) |
+| `AFPSMissionDoor` | Opens with E, by a guard or on an event; stops sight and bullets; keeps the storm out. Guards walk from room to room through them |
+| `AFPSMissionSteam` | Fills a room; neither you nor the guards see through it |
+| `AFPSMissionWater` | Rises on an event, slows you down, lifts what is tagged `Floats` |
+| `AFPSMissionSound` | An engine, alarm or leak at a spot, muffled by walls |
+| `AFPSMissionShipMotion` | Rolls the sea, the camera and what is tagged `Sway` or `Slides`, and can make the ship list. The floor stays level |
+| `AFPSMissionAtmosphere` | Also rain, lightning with thunder, failing tubes, alarm lights and turning beacons |
+
+The sounds come from `Scripts/Mission/make_storm_audio.py`. The rolling camera has its own switch in the settings.
+
+Still to do: the mission picker in the menu, the sweeping searchlight that alerts guards, and the level itself.
 
 ## Generate it
 

@@ -140,9 +140,13 @@ public:
 			Box(CenterX - W * 0.5f, Y + 24.0f * S, W, 5.0f * S, WithAlpha(Black, 0.6f), 1);
 			Box(CenterX - W * 0.5f, Y + 24.0f * S, W * View.GoalProgress, 5.0f * S, Amber, 2);
 		}
+		else if (bPlaying && !View.UsePrompt.IsEmpty())
+		{
+			Text(View.UsePrompt, CenterX, Size.Y * 0.68f, Font("Bold", 11), WithAlpha(White, 0.9f), 0.5f, 2);
+		}
 		if (bPlaying && View.HoldRemaining >= 0.0f)
 		{
-			Text(View.bHoldPaused ? TEXT("GET BACK TO THE PIER") : View.GoalPrompt, CenterX, 122.0f * S, Font("Bold", 10), View.bHoldPaused ? Red : White, 0.5f, 2);
+			Text(View.bHoldPaused ? View.StayText : View.GoalPrompt, CenterX, 122.0f * S, Font("Bold", 10), View.bHoldPaused ? Red : White, 0.5f, 2);
 			Text(ClockText(View.HoldRemaining), CenterX, 136.0f * S, Font("Bold", 24), View.bHoldPaused ? Red : Amber, 0.5f, 2);
 		}
 
@@ -165,8 +169,8 @@ public:
 		{
 			Box(0.0f, 0.0f, Size.X, Size.Y, WithAlpha(Black, Opening), 4);
 			const float TitleAlpha = Envelope(View.MissionAge - 0.6f, 1.0f, 4.0f, 1.4f);
-			Text(TEXT("MARÉ ESCURA"), CenterX, Size.Y * 0.40f, Font("Light", 44), WithAlpha(White, TitleAlpha), 0.5f, 5);
-			Text(TEXT("04:12  //  OUTSIDE ROCHA VELHA"), CenterX, Size.Y * 0.40f + 74.0f * S, Font("Regular", 11), WithAlpha(Amber, TitleAlpha), 0.5f, 5);
+			Text(View.Title, CenterX, Size.Y * 0.40f, Font("Light", 44), WithAlpha(White, TitleAlpha), 0.5f, 5);
+			Text(View.Subtitle, CenterX, Size.Y * 0.40f + 74.0f * S, Font("Regular", 11), WithAlpha(Amber, TitleAlpha), 0.5f, 5);
 		}
 		const float HintAlpha = bPlaying ? Envelope(View.MissionAge - 8.0f, 1.0f, 10.0f, 1.5f) : 0.0f;
 		if (HintAlpha > 0.0f)

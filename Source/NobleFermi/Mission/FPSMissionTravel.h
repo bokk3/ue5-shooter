@@ -10,6 +10,9 @@ namespace FPSMissionTravel
 	/** Menu -> mission, or the mission again from the start. */
 	void OpenMission(const UObject* Context);
 
+	/** The mission that is being played, again from the start. */
+	void Restart(const UObject* Context);
+
 	/** Mission -> main menu. */
 	void OpenMenu(const UObject* Context);
 

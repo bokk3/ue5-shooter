@@ -1,5 +1,6 @@
 #include "Mission/FPSGuardBrainComponent.h"
 #include "Mission/FPSMissionActors.h"
+#include "Mission/FPSMissionSetPieces.h"
 #include "Character/FPSCharacter.h"
 #include "Combat/FPSHealthComponent.h"
 #include "Weapons/FPSWeaponBase.h"
@@ -205,6 +206,10 @@ bool UFPSGuardBrainComponent::CanSee(const AFPSCharacter* Guard, const AFPSChara
 	}
 	const float HalfHeight = Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const FVector Base = Player->GetActorLocation();
+	if (AFPSMissionSteam::BlocksSight(GetWorld(), Eye, Base))
+	{
+		return false;
+	}
 	for (const float Height : { HalfHeight - 18.0f, 5.0f })
 	{
 		FHitResult Hit;
@@ -353,7 +358,7 @@ bool UFPSGuardBrainComponent::IsPathClear(const AFPSCharacter* Guard, const FVec
 
 void UFPSGuardBrainComponent::MoveTowards(AFPSCharacter* Guard, const FVector& Goal, float Speed, float DeltaTime)
 {
-	const FVector Direction = (Goal - Guard->GetActorLocation()).GetSafeNormal2D();
+	const FVector Direction = (AFPSMissionDoor::WayTo(GetWorld(), Guard->GetActorLocation(), Goal) - Guard->GetActorLocation()).GetSafeNormal2D();
 	if (Direction.IsNearlyZero())
 	{
 		return;

@@ -18,6 +18,7 @@
 #include "BodyMechanics/FPSBodyMechanicsComponent.h"
 #include "Weapons/FPSWeaponBase.h"
 #include "Weapons/FPSWeaponDataAsset.h"
+#include "Mission/FPSMissionSetPieces.h"
 #include "Multiplayer/FPSPlayerState.h"
 #include "Economy/FPSEconomySubsystem.h"
 #include "Radar/FPSRadarSubsystem.h"
@@ -2693,6 +2694,11 @@ void AFPSCharacter::TriggerSurfaceFootstep(float VolumeScale)
 				MatName = HitMat->GetName().ToLower();
 			}
 		}
+	}
+
+	if (AFPSMissionWater::DepthAt(GetWorld(), TraceStart - FVector(0.0f, 0.0f, 88.0f)) > 5.0f)
+	{
+		MatName = TEXT("water");
 	}
 
 	// Select surface sound array based on traced physical material & texture names

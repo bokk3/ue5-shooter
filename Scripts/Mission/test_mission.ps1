@@ -1,10 +1,10 @@
 # Runs the mission in -game mode with a test flag, waits for its "done" line and prints the tagged log lines.
-#   Scripts\Mission\test_mission.ps1 -Mode Tour|Play [-Zone 3] [-Minutes 15]
-param([ValidateSet('Tour','Play')][string]$Mode = 'Tour', [int]$Zone = 0, [int]$Minutes = 20, [string]$Extra = '')
+#   Scripts\Mission\test_mission.ps1 -Mode Tour|Play [-Zone 3] [-Minutes 15] [-Map L_Mission_SetPieces]
+param([ValidateSet('Tour','Play')][string]$Mode = 'Tour', [int]$Zone = 0, [int]$Minutes = 20, [string]$Extra = '', [string]$Map = 'L_Mission_MareEscura')
 $root = Split-Path (Split-Path $PSScriptRoot)
 $log = Join-Path $root ("Saved\Logs\mission_{0}_{1:yyyyMMdd_HHmmss}.log" -f $Mode, (Get-Date))
 $env:TEMP = 'D:\epuc\Temp'; $env:TMP = 'D:\epuc\Temp'; $env:UE_SKIP_UBT_SDK_SETUP = '1'
-$argList = @("`"$root\NobleFermi.uproject`"", '/Game/NobleFermi/Maps/L_Mission_MareEscura?game=/Script/NobleFermi.FPSMissionGameMode', '-game', '-d3d11', '-windowed',
+$argList = @("`"$root\NobleFermi.uproject`"", "/Game/NobleFermi/Maps/${Map}?game=/Script/NobleFermi.FPSMissionGameMode", '-game', '-d3d11', '-windowed',
     '-ResX=960', '-ResY=540', '-nosplash', '-unattended', "-NFMission$Mode", "-NFMissionZone=$Zone", "-abslog=`"$log`"")
 if ($Extra) { $argList += $Extra }
 $p = Start-Process 'D:\epuc\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe' -PassThru -ArgumentList $argList

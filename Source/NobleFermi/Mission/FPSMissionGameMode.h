@@ -18,6 +18,10 @@ struct FFPSMissionView
 	FString Objective;
 	FString Toast;
 	FString GoalPrompt;
+	FString UsePrompt;  // a door in reach
+	FString StayText;
+	FString Title;
+	FString Subtitle;
 	FVector Marker = FVector::ZeroVector;
 	bool bHasMarker = false;
 	bool bMarkerIsGoal = false;
@@ -71,8 +75,10 @@ public:
 
 	const FFPSMissionView& GetView() const { return View; }
 
-private:
+	/** Wakes guards, level pieces (tags Remove: and Show:) and set pieces that wait for this event. */
 	void RaiseEvent(FName Event);
+
+private:
 	void EnterZone(int32 NewZone);
 	void SpawnGuard(const AFPSMissionGuardSpawn* Spawn);
 	void UpdatePlayer(float DeltaSeconds);
@@ -137,6 +143,9 @@ private:
 	bool bAutoPlay = false;
 	int32 TestStep = 0;
 	int32 TestFrames = 0;
+	float TestWait = 0.0f;
+	bool bTestShot = false;
+	FName TestLate;
 	int32 TestDeaths = 0;
 	int32 TestBursts = 0;
 	float TestNadeTimer = 0.0f;
