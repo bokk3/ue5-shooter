@@ -1,0 +1,450 @@
+# Noble Fermi: single-player roadmap
+
+**Goal:** a game you can start, play for over an hour and finish. Eight missions, one story, saved progress, and basic
+actions (aim, fire, reload, dive, take cover, die) that look good.
+
+This is the plan to work from since 14 December 2026. It replaces the PvP plan in [ROADMAP_0.5.md](ROADMAP_0.5.md), which
+is parked. The missions themselves are designed in [CAMPAIGN_MISSIONS.md](CAMPAIGN_MISSIONS.md).
+
+- [1. What "done" means](#1-what-done-means)
+- [2. Where we stand](#2-where-we-stand)
+- [3. The order of work](#3-the-order-of-work)
+- [4. Basic actions](#4-basic-actions)
+- [5. Look and sound](#5-look-and-sound)
+- [6. Mission systems and enemies](#6-mission-systems-and-enemies)
+- [7. Multiplayer-first rules](#7-multiplayer-first-rules)
+- [8. Tools and asset pipeline](#8-tools-and-asset-pipeline)
+- [9. How we test](#9-how-we-test)
+- [10. Branches, and working side by side](#10-branches-and-working-side-by-side)
+- [11. Risks](#11-risks)
+- [12. Open decisions](#12-open-decisions)
+- [13. First tasks](#13-first-tasks)
+
+Sizes are rough guesses: **S** is a day or two, **M** about a week, **L** more than a week.
+
+---
+
+## 1. What "done" means
+
+The game counts as playable when all of this is true:
+
+1. **One way in.** The menu has a Campaign entry with New game, Continue and Mission select. No launch flags needed.
+2. **Eight missions from briefing to end screen**, in order, with the story told along the way.
+3. **At least 60 minutes of play.** One person who has not played the missions before plays all eight. Their mission clocks
+   add up to 60 minutes or more. Menus, loading and briefings do not count.
+4. **Progress is saved** at every checkpoint and every finished mission, and survives closing the game.
+5. **Every basic action in [section 4](#4-basic-actions) passes its picture test.**
+6. **No dead ends.** In every mission the test bot reaches the end, without a `STUCK` line in the log.
+7. **It runs outside the editor.** A packaged build plays the whole campaign on a PC without Unreal installed.
+8. **The network check passes.** A second player can join a mission on a listen server and sees the same objective, doors and
+   water ([section 7](#7-multiplayer-first-rules)). That is all the multiplayer work in this plan.
+
+**How we reach the hour.** The mission designs add up to 81 minutes. If every mission turns out a quarter shorter than
+planned, that still leaves just over 60.
+
+---
+
+## 2. Where we stand
+
+Checked in the code, the logs and the pictures on 14 December 2026.
+
+### What already works
+
+| Area | State |
+|---|---|
+| Mission one, Maré Escura | Playable from start to end: 7 legs, 23 guards down, checkpoints, night vision, boat out |
+| Mission two, Carga Negra | Designed. 60 models planned, 3 generated on the server. Doors, rooms, steam, water, ship motion, storm and their test ship are built |
+| Movement | Motion matching from Epic's Game Animation Sample |
+| Weapon handling | 11 weapons with Lyra animations for holding, aiming, firing, reloading and throwing |
+| Guards | Patrol, search and fight; see in a cone, hear shots and footsteps, warn each other, open doors |
+| Graphics options | Four presets and separate switches. What a PC cannot do is greyed out and replaced by something it can |
+| Assets | 152 Trellis models imported at real size, 17 wearables fitted, a scripted pipeline from prompt to Unreal |
+| Testing | A bot that plays a mission, a camera tour, shot, grenade and wearable picture tests, a two-player network test |
+
+### What is missing
+
+| Area | State |
+|---|---|
+| Length | One mission. The bot finishes it in about 2½ minutes. The only complete run by a person in the logs took 12:51 with 8 deaths |
+| Campaign | No mission list, no save game, no difficulty, no briefing, no voices or subtitles. `FPSMissionTravel` knows one map |
+| Objectives | Three kinds: reach a place, hold E, hold out |
+| Enemies | One kind. They do not use cover, throw nothing, and all have the same gun and damage |
+| Basic actions | See [section 4](#4-basic-actions). Several have no animation at all on the current operator |
+| Mission code and multiplayer | The rules, the keys and the HUD data all live in the game mode and assume one local player |
+| Packaged build | From 7 November. The missions are not on its map list (`MapsToCook`) |
+| Strong graphics cards | Lumen, ray tracing and virtual shadows are built in but have never been seen on a card that can run them |
+
+---
+
+## 3. The order of work
+
+Every mission uses the same reload, the same camera, the same guards and the same menu. So those come first. Then mission two
+sets the bar for how good a mission must be, and only then do we build the other six.
+
+```
+0 Land what we have ─► 1 Good hands ────┐
+                    └► 2 Campaign frame ┴─► 3 Carga Negra: the quality bar ─► 4 Missions 3-5 ─► 5 Missions 6-8 ─► 6 Finish
+```
+
+Phases 1 and 2 can run side by side ([section 10](#10-branches-and-working-side-by-side) says who touches what).
+
+### Phase 0: land what we have (S)
+
+- [ ] Agent one finishes the set pieces: the test ship and mission one both play through with the bot.
+- [ ] The owner plays mission one and the test ship once.
+- [ ] Commit, push and merge `visual-polish-pass` into `master`, then start `feat/campaign`
+  ([section 10](#10-branches-and-working-side-by-side)).
+
+**Done when** `master` holds both missions' code and `feat/campaign` exists.
+
+### Phase 1: good hands (L)
+
+The basic actions, the camera, the real guns and a clean HUD: items A1 to A9 of [section 4](#4-basic-actions).
+
+**Done when** the before-and-after sheet of every one of those actions is approved by the owner, and mission one still plays
+through.
+
+### Phase 2: campaign frame (M)
+
+- [ ] Mission list as data, mission picker, save game, difficulty, briefing, radio lines with subtitles
+  ([section 6](#6-mission-systems-and-enemies)).
+- [ ] Mission state moves to the server's game state ([section 7](#7-multiplayer-first-rules)). Do this now: the mission code is
+  about 3,500 lines today and every new mission adds to it.
+
+**Done when** New game plays mission one, closing the game halfway and pressing Continue puts you back at the checkpoint, and the
+network check passes.
+
+### Phase 3: Carga Negra, the quality bar (L)
+
+- [ ] Wave 1 models, then the level, following [MISSION_2_ASSETS.md](MISSION_2_ASSETS.md).
+- [ ] The steel building kit, decals and baked shading ([section 5](#5-look-and-sound)).
+- [ ] Guards that use cover, plus the rusher ([section 6](#6-mission-systems-and-enemies)).
+- [ ] Mission one gets the same treatment: takedowns in the jungle, the new HUD, a fairer last fight (5 of the 8 deaths in the
+  one complete run happened on the pier).
+
+**Done when** the owner has played missions one and two in a row and says this is the level the rest must reach. Release **0.5.0**.
+
+### Phase 4: missions 3 to 5 (L, about a week or more per mission)
+
+Baía Brava, Ferro Velho, Rocha Velha. Each brings its own new goals and enemy. Build them one after the other, so each one
+learns from the last.
+
+**Done when** missions 1 to 5 play in a row and the clocks of a first-time player add up to 35 minutes or more. Release **0.6.0**.
+
+### Phase 5: missions 6 to 8 (L, about a week or more per mission)
+
+Pista 9, Câmara Zero, Maré Cheia and the ending.
+
+**Done when** the whole campaign can be finished from New game to the credits. Release **0.7.0**.
+
+### Phase 6: finish (M)
+
+- [ ] Someone who does not know the game plays everything. Measure the time, note every death and every moment they are lost.
+- [ ] Balance, sound mix, missing lines, last pictures.
+- [ ] Packaged build, tested on a PC without Unreal and on one with a strong graphics card.
+
+**Done when** everything in [section 1](#1-what-done-means) is ticked. Release **0.8.0**.
+
+---
+
+## 4. Basic actions
+
+This is why it still looks off. Most of it is not the effects. It is the hands, the gun and the camera.
+
+Two things hurt every action at once, so they come first: the camera shows little more than the helmet and shoulders, and the gun
+in the hands is an old scripted model while the good Trellis guns sit unused in the gallery.
+
+| | Action | Today | What to do | Size |
+|---|---|---|---|---|
+| **A1** | **Camera** | The arm is 240 cm with the camera 70 cm up (`SampleCamera*` in `FPSCharacter.h`). The hands and the gun fall off the bottom of the screen, so a reload happens out of sight | Closer and lower, so you see the operator from the hips up. Own framing for walking, sprinting, crouching, aiming and narrow rooms | S |
+| **A2** | **Guns** | The weapon data uses `SM_W0x_*` scripted models. Seven Trellis guns, five magazines and the optics are imported and unused | Put the Trellis guns on `DA_W01` to `DA_W07`. Cut the built-in magazine out, add sockets for magazine, muzzle, optic and left hand. This is B3 of the [old roadmap](ROADMAP_0.5.md) | L |
+| **A3** | **Reload** | The magazine drops 28 cm, vanishes and pops back. The left hand does not hold it | The hand takes the magazine out, the old one falls as a real object, a new one comes from the rig and clicks in. Different for an empty gun | M |
+| **A4** | **Firing** | The flash, its light and the impacts are new and good. But the arms only play the Lyra animation, the code's own recoil does not reach the gun on this operator, and shell cases make a sound without being there | Kick on the gun, the shoulder and the camera together. Cases that fly out and bounce | M |
+| **A5** | **Dive** | No pose at all: the operator stays upright through the air. It also ignores which way you press | Take-off, flight in four directions, landing and getting up, made in Blender on the UEFN skeleton. Direction from the last movement input | M |
+| **A6** | **Slide** | Not connected to any key on this operator | 22 slide animations already came with the sample. Crouch while sprinting starts it | S |
+| **A7** | **Shoulder swap** | `V` does nothing on this operator | Connect it, mirror the camera, and swap by itself when a wall is in the way | S |
+| **A8** | **Death** | The body goes limp at once and the gun disappears | Start with the matching Lyra death animation, then let go into the ragdoll, pushed by the bullet. The gun falls and stays | S |
+| **A9** | **HUD in missions** | PvP panels, gold and contracts in view during a mission; very small text; fixed clutter | Only objective, ammo, health and a warning when you are seen. Bigger text. No gold pop-ups in missions. Fades out when nothing happens | M |
+| **A10** | **Melee and takedown** | The melee animations are loaded, but no key uses them | A rifle-butt hit in front, and a silent takedown from behind with motion warping so both bodies line up | M |
+| **A11** | **Using things** | Holding E fills a bar. The operator stands still | One hand reaches for the wheel, switch or door. The same reach works for every goal, with the hand placed on the goal point | M |
+| **A12** | **Climbing over cover** | The sample vaults over its own block type (`LevelBlock_Traversable`). Only `L_Range` has those, the missions have none | A `ledge()` helper in `level_kit.py` that puts an invisible block on every chest-high prop | S |
+| **A13** | **Getting hit** | Light and medium reactions from four sides exist. They look the same wherever the bullet lands | A stumble for the legs, a hard one for the head with the helmet flying off, and the guard's aim breaks | S |
+| **A14** | **Steps and cloth** | Five surfaces, two or three sounds each, played by distance walked and not by the foot | Play them when the foot lands, more variation, plus the rattle of gear. The sample's foley sounds are already in the project | S |
+
+**The picture test.** `-NFActionTest` already takes pictures of firing and reloading on `L_Range`. Extend it to every row above:
+five frames per action from the player's camera and five from the side, put on one sheet, with the old sheet next to it. An
+action is done when the owner can see what it is from the player's camera alone, and nothing clips or pops.
+
+Order inside phase 1: A1, A9, A8, A6, A7 (quick and visible), then A2, A3, A4, A5. A10 to A14 come with the mission that
+needs them first: A10 and A14 with mission one's update, A11 and A12 with Carga Negra, A13 with the first new enemies.
+
+**Keys.** The current keys stay. New ones: crouch (`C`) while sprinting for slide, `V` for shoulder swap, and `X` for melee and
+takedown (proposal). New keys go through Enhanced Input, see rule 2 in [section 7](#7-multiplayer-first-rules). Two keymaps are active at once now,
+the sample's and ours. The middle mouse button is in both (a grenade, or the optic while aiming, in ours), so check for doubles when adding keys.
+
+---
+
+## 5. Look and sound
+
+### Look
+
+The rule from before stays: build the best version, show it where the graphics card can, and give every other PC a good
+replacement. Nothing below may replace the light version that runs on the laptop.
+
+| | Item | Why | Phase |
+|---|---|---|---|
+| **L1** | **Steel and concrete materials** | The ship's walls wear the favela's peeling-paint material and look like camouflage. Needs painted steel, bare steel, rust, wet deck and stained concrete, with one parent material and cheap instances | 3 |
+| **L2** | **Building kits made in Blender** | Rooms are stretched cubes now. A kit of wall, corner, door frame, floor, stair, rail, cable tray and pipe pieces, with bevels, snapped to a grid. One kit for steel (missions 2, 7, 8), one for concrete (4, 7) | 3 |
+| **L3** | **Shading baked into the kit** | The missions run without shadows on the laptop, so things float. Mission one has contact shade painted into the ground, the ship has nothing. Blender can bake soft corner shading into the vertex colours. It costs nothing while playing, and works on every PC | 3 |
+| **L4** | **Decals** | Rust streaks, oil, puddles, posters, arrows, room names. Text goes on in Unreal, because the image model writes nonsense | 3 |
+| **L5** | **Plants** | The jungle's leaves are large flat polygons. New leaf cards with proper textures, built by script in Blender | 4 |
+| **L6** | **Niagara on strong cards** | All effects come from one C++ pool (`UFPSShotEffects`). Keep it as the light version, and add Niagara smoke, sparks, rain and debris behind a switch in `UFPSGraphicsOptions` | 3 to 5 |
+| **L7** | **Guards that differ** | One body and one militia outfit; only the gear on top differs. Three outfits per group, from new textures and the wearables | 3 to 5 |
+| **L8** | **A colour per mission** | Each mission gets its own grade, so a picture of it is recognisable at once | each mission |
+| **L9** | **A look at full quality** | Someone with an RTX or recent Radeon card runs `Play_Mission.bat` and sends the pictures and the log. Until then Lumen and virtual shadows are only assumed to work | 3 |
+
+The target pictures are in [ConceptArt](ConceptArt/README.md). `target_coastal_combat_recoil.jpg` is the one for firing: gun in
+frame, light on the hands, cases in the air.
+
+### Sound
+
+| | Item | Phase |
+|---|---|---|
+| **S1** | A mix with groups for weapons, voices, ambience and music. Voices and explosions push the rest down for a moment | 2 |
+| **S2** | Shots built from layers: the crack, the mechanics, and a tail that depends on indoors or outdoors | 3 |
+| **S3** | Radio voices with a radio filter. Text on screen always, voice where we have it ([decision 4](#12-open-decisions)) | 2 |
+| **S4** | Guards that call out what they do: "reloading", "he is behind the container". It makes fights readable | 4 |
+| **S5** | Own music for each mission, in the calm, tense and fight layers that already exist | each mission |
+
+---
+
+## 6. Mission systems and enemies
+
+Each mission should need only a map script and a data asset. Anything a second mission will also need goes into the shared code
+or into `level_kit.py`.
+
+### Campaign frame (phase 2)
+
+| | Item | Notes |
+|---|---|---|
+| **C1** | **Mission list as data** | A `UFPSMissionDefinition` data asset per mission: map, name, briefing, picture, start gear, what it unlocks, time target. `FPSMissionTravel` and the menu read the list instead of one fixed map |
+| **C2** | **Save game** | A `USaveGame` with finished missions, best times, current mission and checkpoint, ammo and gear, difficulty. There is no save game in the project yet |
+| **C3** | **Menu** | Campaign replaces the single "PLAY: MARÉ ESCURA" row. New game, Continue, Mission select with picture, time and deaths |
+| **C4** | **Difficulty** | Three levels that change how fast guards notice you, how well they aim, how many shoot at once and how much ammo you find. Not how many bullets they take |
+| **C5** | **Briefing** | Twenty to thirty seconds: the level's own tour cameras, a few lines of text, skip with a key. No Sequencer needed |
+| **C6** | **Radio lines** | A line of text with a speaker, an optional sound and an event that starts it. Placed from the map script |
+| **C7** | **Text that can be translated** | New mission text goes in as `FText` from string tables, so Dutch and English can both exist later |
+| **C8** | **Fermi abilities unlock with the story** | None in missions 1 and 2, the dive from 3, the decoy from 5, the phase-swap from 7. Replays have everything ([decision 3](#12-open-decisions)) |
+
+### New objectives
+
+| Objective | First used in | Notes |
+|---|---|---|
+| Reach, hold E, hold out | 1 | Exist |
+| Find a number of things | 3 | In any order, with a counter |
+| Several goals in any order | 4 | The next leg opens when all are done |
+| Place a charge, get clear, blow it up | 4 | The `C4Charge` model exists |
+| Bring someone along | 5 | The companion follows, ducks, and waits when told. Cannot be left behind or die from one mistake |
+| Stop it in time | 6 | Something moves along a path. Missing it ends in a checkpoint, not a fail screen |
+| Switch between two versions of a room | 7 | Uses the `Show:` and `Remove:` tags and the room moods that exist |
+
+### Enemies
+
+Guards do not need to be cleverer in general. They need to be different from each other, and to stop standing in the open.
+
+| Enemy | First seen in | What it makes you do |
+|---|---|---|
+| Guard | 1 | Exists |
+| **Cover for all guards** | 2 | Move to get a shot. The map script places cover points, and guards pick one that hides them from you. Works with the current steering, without a navigation mesh |
+| Rusher with a shotgun | 2 | Turn around: comes from the side while others keep you down |
+| Searcher with a flashlight | 3 | Stay out of the beam. Already looking for you when the mission starts |
+| Radio man | 3 | Choose: he calls for help unless you get him first |
+| Sniper | 4 | Leave the open: a visible beam and a glint before he fires |
+| Heavy | 4 | Aim: slow, armoured, his helmet has to come off first |
+| Helicopter | 5 | Hide from its light. Cannot be shot down; in mission 8 it can |
+| Grenadier | 6 | Leave your cover |
+| Echo soldier | 7 | Work out which one is real: he sends out his own decoy |
+
+---
+
+## 7. Multiplayer-first rules
+
+We are not building multiplayer now. We do build the campaign so that it can become co-op, and so that PvP can come back,
+without starting over. In practice that means one thing: **the server decides, the clients show.** Single player is simply a
+server with one player.
+
+1. **The game mode holds the rules, the game state holds the facts.** A game mode exists only on the server. So everything a
+   player must see goes into a replicated `AFPSMissionGameState` (a child of `AFPSMultiplayerGameState`): current leg,
+   objective, goal progress, time left, which events have happened and when, alarm on or off. The HUD reads that and its own
+   character, never the game mode.
+2. **Keys belong to the player.** A key is read in the player's controller or character, through Enhanced Input, and asks the
+   server with a server RPC, for example `ServerSetInteracting(true)`. Never read a key in a game mode.
+3. **Never assume player 0.** No `GetPlayerPawn(this, 0)` in rules or guard code. Loop over the players: guards pick the one
+   they notice most, a leg starts when the first player arrives, a checkpoint moves everybody.
+4. **Send the cause, not the effect.** A door replicates "open" and since when. Water replicates its event and start time. Each
+   PC works out the angle, the height or the roll from the server's clock. No per-frame traffic.
+5. **Rules replicate, looks do not.** Damage, doors, pick-ups, ammo and guards come from the server. Sparks, cases, decals,
+   camera shake, night vision and sound are made by each PC itself.
+6. **New actions follow the existing pattern.** Melee, takedown, slide and interaction do what firing does now: predicted on
+   the player's own PC, checked by the server (`ServerFireShot`), shown to others with a multicast.
+7. **Slow time per character, never for the world.** The Fermi bubble uses `CustomTimeDilation`. Do not use
+   `SetGlobalTimeDilation`, and do not build anything that only works while the game is paused.
+8. **Stay on plain Unreal 5.8.** The engine is an installed build: no engine changes. No new dependency on experimental plugins
+   at runtime. An editor-only helper is fine.
+
+**What has to move** (phase 2). Today these sit in the wrong place:
+
+| Now | Should be |
+|---|---|
+| `FFPSMissionView` in `AFPSMissionGameMode` | `AFPSMissionGameState`, replicated |
+| `E`, `F`, `N`, `Enter`, `Backspace` read in `AFPSMissionGameMode` | Character or controller. `F` becomes a replicated light on the character; `N` stays local |
+| `GetPlayerPawn(this, 0)` in the game mode and the guard brain | A loop over the players |
+| Set pieces (`FPSMissionSetPieces.h`: "nothing here is replicated") | `bReplicates`, with the event and its start time, and an `OnRep` that starts the same motion |
+| `AFPSMissionAtmosphere` | Stays local; reads the events from the game state |
+
+**The network check.** Extend `UFPSNetTestSubsystem` with a mission mode: a host starts a mission, a second copy joins, the host's
+bot plays two legs, and both logs print objective, door states and water height. They must match. It is slow on this laptop
+(the current duel test takes 25 to 40 minutes), so run it at the end of each phase and not after every change.
+
+**Not in this plan:** lag compensation, dedicated servers, online services, matchmaking, PvP maps, killstreaks, the gold economy.
+They stay in [ROADMAP_0.5.md](ROADMAP_0.5.md). Nothing gets deleted.
+
+---
+
+## 8. Tools and asset pipeline
+
+| Tool | Use it for | State |
+|---|---|---|
+| **Trellis Asset Studio** | Props, vehicles, guns, gear: solid things you can walk around | Works. See [Scripts/Trellis](../Scripts/Trellis/README.md). One model takes about 7 minutes on Ultra. The server depends on a friend's PC being on |
+| **Blender, by script** | Anything repeatable: cleaning, scaling, cutting magazines, building kits, baking shading | Works. Portable 4.5.17 LTS, used without a window |
+| **Blender MCP** | Work that needs eyes: posing the dive and takedown, placing sockets, shaping kit pieces | Installed and tested on 14 December. How to use it: [BLENDER_AND_UNREAL_MCP.md](BLENDER_AND_UNREAL_MCP.md) |
+| **Map scripts** | Levels. `level_kit.py` has rooms, doors, lights, water, guards, zones | Works |
+| **Unreal MCP** | Optional: looking around in an open editor | Switched on and tested on 14 December. Same document |
+
+Two rules keep this repeatable:
+
+1. **Nothing lives only in Blender.** What is made by hand through the MCP ends as a saved source file plus an export script, and
+   goes into Unreal through the normal import.
+2. **Do not ask Trellis for long, hollow, thin or repeating shapes.** Those come from Blender or from the map script.
+
+**New models.** Mission two needs 60. Missions three to eight need about 57 more, because each reuses most of what came before;
+the lists are in [CAMPAIGN_MISSIONS.md](CAMPAIGN_MISSIONS.md). At 7 minutes each that is about 7 hours of server time.
+
+---
+
+## 9. How we test
+
+| Check | Command | When |
+|---|---|---|
+| Does it build | `.\Build_NobleFermi.bat` (editor, what the launchers run) and `.\build_temp.bat` (game) | Every code change |
+| Can the mission be finished | `.\Scripts\Mission\test_mission.ps1 -Map <map> -Mode Play` | Every mission change. Must end in `MISSION COMPLETE` without `STUCK` |
+| What does it look like | `.\Scripts\Mission\test_mission.ps1 -Map <map> -Mode Tour` | Every mission change. Look at the pictures, not only the log |
+| Do the actions look right | `-NFActionTest` on `L_Range`, `.\Scripts\test_shot.ps1` | Every change to character or weapons |
+| How long is it really | A person plays. The log has `MISSION COMPLETE in <seconds>s, <kills> kills, <deaths> deaths` | Every mission before it counts as done |
+| Does it survive a second player | `.\Scripts\run_net_test.ps1`, plus the mission mode from section 7 | End of each phase |
+
+**Time.** The bot is an early warning only. In mission one a person needed about five times as long as the bot, but that is one
+run with many deaths. If the bot finishes a new mission in under two minutes, it is probably too short. The stopwatch of a real
+player decides.
+
+**A mission that is too short** gets another leg or a choice. Not more walking, and not guards that take more bullets.
+
+**Frame rate.** Low fps is normal on the development laptop and no reason to stop or cut something. Do write the fps from the
+tour in the notes, so a sudden drop is noticed.
+
+---
+
+## 10. Branches, and working side by side
+
+### From here to the campaign branch
+
+Agent one still has work in progress on `visual-polish-pass`, and all sessions share this one folder. Switching the branch switches
+it for everybody. So, in this order:
+
+1. Agent one is finished, and its tests pass.
+2. The owner says it can be committed. These stay out, as agreed: `Config/DefaultEngine.ini`, `functions/`, `web/`,
+   `wrangler.toml` and `SourceArt/Trellis/`. That last folder is several GB and is **not** in `.gitignore`, so add files by name and never with
+   `git add -A` or `git add .`. Check the size of the large files before pushing.
+3. Merge `visual-polish-pass` into `master` with a pull request on GitHub, as a normal merge and not a squash. On 14 December it was 26 commits
+   ahead and none behind, so there are no conflicts. It is about 1,200 files, mostly assets.
+4. Bring the local `master` up to date and start the new branch from it, without switching to `master` first:
+
+   ```powershell
+   git fetch origin master:master
+   git switch -c feat/campaign master
+   ```
+
+   `git switch master` before the merge would be refused, because `Config/DefaultEngine.ini` has changes that are not committed. This way they simply
+   stay where they are.
+
+5. Work on `feat/campaign`. Merge to `master` at the end of every phase, when its "done when" is true.
+
+The main branch is called `master` in this repository.
+
+### Who touches what
+
+One owner per set of files. Unreal's `.uasset` and `.umap` files cannot be merged, so two people editing the same one means
+that one of them loses their work.
+
+| Lane | Files |
+|---|---|
+| **Missions and systems** | `Source/NobleFermi/Mission/`, `Scripts/Mission/`, `Content/NobleFermi/Maps/` |
+| **Hands and guns** | `Source/NobleFermi/Character/`, `Weapons/`, `Combat/`, `Scripts/ThirdPartyContent/`, and the weapon data (`DA_W*`) |
+| **Menu and HUD** | `Source/NobleFermi/UI/` |
+| **Assets** | `Scripts/Trellis/`, `SourceArt/`, `Content/NobleFermi/Generated/` |
+
+- `FPSCharacter.cpp` is 3,700 lines and everyone needs it. Agree first, and keep changes there small. New behaviour goes into its
+  own component.
+- One build and one running game at a time: the laptop has 16 GB of memory.
+- A separate git worktree does not help here. It would miss the sample animations, which are not in git, and the operator
+  does not work without them.
+
+---
+
+## 11. Risks
+
+| Risk | What we do |
+|---|---|
+| The Asset Studio server is off for days | Build with grey boxes of the right size first. Every mission must be playable before its own models exist |
+| Nobody has seen full graphics yet | L9: one run on a strong PC in phase 3, before six more missions are lit |
+| The dive and takedown animations turn out stiff | Make the dive first. If it is not good after two tries, look for a ready animation (Epic's free packs, retargeted like Lyra) before making more by hand |
+| Cutting magazines out of the Trellis guns fails | Start with one gun, the NF-98. If it fails, generate the gun again without a magazine |
+| Eight missions feel the same | Each mission must bring one thing no other mission has. The table at the top of [CAMPAIGN_MISSIONS.md](CAMPAIGN_MISSIONS.md) guards that |
+| The multiplayer rules slow everything down | Only rules 1 to 8, only one check per phase. No PvP work until the campaign is finished |
+| Repository grows too fast | Check the size of large files before every push. `SourceArt/Trellis` stays out |
+
+---
+
+## 12. Open decisions
+
+None of these block phase 0. The recommendation is what happens if you say nothing.
+
+1. **The story.** [CAMPAIGN_MISSIONS.md](CAMPAIGN_MISSIONS.md) has a full proposal that continues from missions one and two.
+   *Recommended: use it, and change what you do not like.*
+2. **`Config/DefaultEngine.ini`.** You keep it out of commits. But the line that allows full graphics on strong cards (shader model 6
+   for DirectX 12) exists only in that uncommitted file. Anyone who clones the project does not get it. *Recommended: commit just
+   the graphics lines, and leave out what is about your own PC.*
+3. **Fermi abilities.** Unlock them step by step with the story, or have all of them from mission one as now?
+   *Recommended: step by step. It gives every few missions something new, and missions one and two become real stealth.*
+4. **Voices.** Text only, a voice made by a computer, or friends with a microphone? *Recommended: text with radio noise first. Record
+   friends once the lines are final.*
+5. **Version numbers.** 0.5.0 was going to be the PvP release. *Recommended: it becomes missions one and two at full quality, then 0.6,
+   0.7 and 0.8 as in section 3.*
+6. **A strong PC for testing.** Whose? *Recommended: the friend who runs the Asset Studio, when not gaming.*
+
+---
+
+## 13. First tasks
+
+In this order, once `feat/campaign` exists. Each fits in one session.
+
+1. **Camera (A1).** Change the `SampleCamera*` values and add framings per stance. Before-and-after sheet of five situations.
+2. **Action test for everything.** Extend `-NFActionTest` with dive, slide, death and throw, from the player's camera and the
+   side. All later work in phase 1 needs it.
+3. **HUD for missions (A9).** Hide the PvP panels and gold pop-ups when `FPSMissionTravel::IsInMission` is true. Bigger text.
+4. **Death (A8), slide (A6), shoulder swap (A7).** The animations are there, they only need connecting.
+5. **Mission state to the server (section 7).** `AFPSMissionGameState`, the keys, and no more player 0.
+6. **Mission list, save and menu (C1 to C3).**
+7. **One real gun from start to end (A2, A3, A4)** with the NF-98, as the example for the other six.
+8. **The dive (A5)**, posed with Blender MCP.
+9. **Finish wave 1** as soon as the Asset Studio is back, and build Carga Negra.

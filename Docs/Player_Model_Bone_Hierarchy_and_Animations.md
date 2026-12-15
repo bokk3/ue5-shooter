@@ -1,5 +1,8 @@
 # Noble Fermi — Player Model, Skeletal Hierarchy, & Animation Architecture
 
+> **Historic.** Describes the older body `SK_BaseMale`. Only the decoy still uses it. The operator is on the UEFN Mannequin.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 This document provides a technical reference for Noble Fermi's player character model, skeletal bone hierarchy, procedural mechanics, and locomotion animation pipeline. It details how the current system is constructed and serves as a blueprint for scaling into a photorealistic soldier mesh and motion pipeline.
 
 ---
@@ -14,13 +17,13 @@ The Noble Fermi player model is calibrated to anthropometric human male dimensio
 - **Pelvic Center of Gravity (CoG)**: 96.0 cm above ground plane
 - **Mesh Asset Path**: `/Game/Characters/BaseMale/SK_BaseMale` (`SK_BaseMale.fbx`)
 - **Skeleton Asset Path**: `/Game/Characters/BaseMale/SK_BaseMale_Skeleton`
-- **Animation Blueprint**: `/Game/Characters/BaseMale/ABP_BaseMale` (Class: [`UFPSAnimInstance`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSAnimInstance.h))
+- **Animation Blueprint**: `/Game/Characters/BaseMale/ABP_BaseMale` (Class: [`UFPSAnimInstance`](../Source/NobleFermi/Character/FPSAnimInstance.h))
 
 ---
 
 ## 2. Anatomical Skeletal Hierarchy & Bone Registry
 
-The bone structure is mapped to the Unreal Engine 5 humanoid standard and registered in [`FFPSHumanSkeleton`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/BodyMechanics/FPSHumanBones.h#L125-L147). Every bone contains physical simulation properties, ballistic hit multipliers, and joint constraints.
+The bone structure is mapped to the Unreal Engine 5 humanoid standard and registered in [`FFPSHumanSkeleton`](../Source/NobleFermi/BodyMechanics/FPSHumanBones.h#L125-L147). Every bone contains physical simulation properties, ballistic hit multipliers, and joint constraints.
 
 ### 2.1 Complete Bone Tree
 
@@ -105,11 +108,11 @@ The character and weapon meshes interact via dedicated sockets baked into the sk
 
 ## 4. Animation Pipeline & Movement Telemetry
 
-The animation system operates on a hybrid architecture combining authoring Blend Spaces, Layered Blend Per Bone, and C++ procedural IK / physics modifiers in [`UFPSAnimInstance`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSAnimInstance.cpp).
+The animation system operates on a hybrid architecture combining authoring Blend Spaces, Layered Blend Per Bone, and C++ procedural IK / physics modifiers in [`UFPSAnimInstance`](../Source/NobleFermi/Character/FPSAnimInstance.cpp).
 
 ### 4.1 Authoritative Locomotion Tiers & Speed Thresholds
 
-Locomotion animations transition based on [`UFPSCharacterMovementComponent`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacterMovementComponent.h):
+Locomotion animations transition based on [`UFPSCharacterMovementComponent`](../Source/NobleFermi/Character/FPSCharacterMovementComponent.h):
 
 | Movement Mode | Speed ($V$) Threshold | Direction Angle ($\theta$) | Animation Asset Used |
 | :--- | :--- | :--- | :--- |
@@ -128,7 +131,7 @@ Blend Space Asset: `/Game/Characters/BaseMale/BS_BaseMale_Locomotion` (2D Direct
 
 ---
 
-### 4.2 C++ Procedural Animation Solvers ([`UFPSAnimInstance`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSAnimInstance.cpp))
+### 4.2 C++ Procedural Animation Solvers ([`UFPSAnimInstance`](../Source/NobleFermi/Character/FPSAnimInstance.cpp))
 
 In addition to keyframed root motion and blend spaces, `UFPSAnimInstance::NativePostEvaluateAnimation` applies real-time biomechanical correction:
 
@@ -137,7 +140,7 @@ In addition to keyframed root motion and blend spaces, `UFPSAnimInstance::Native
    - Solves `AnimationCore::SolveTwoBoneIK` across `upperarm_l` $\to$ `lowerarm_l` $\to$ `hand_l` so the support hand remains clamped to the rifle handguard regardless of player pitch, breathing, or recoil.
 2. **Thoracic Aim Pitch & Leaning**:
    - Player look pitch ($\pm 89^\circ$) is distributed progressively across `spine_01`, `spine_02`, and `spine_03` rather than a single joint snap, preventing spine deformation artifacts.
-   - Movement velocity acceleration applies banking torque to `spine_02` via [`UFPSBodyMechanicsComponent`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/BodyMechanics/FPSBodyMechanicsComponent.cpp).
+   - Movement velocity acceleration applies banking torque to `spine_02` via [`UFPSBodyMechanicsComponent`](../Source/NobleFermi/BodyMechanics/FPSBodyMechanicsComponent.cpp).
 3. **Procedural Flinch & Aim Punch**:
    - Incoming kinetic impacts trigger bone-localized torque and a damped spring-damper camera recoil (`AimPunchVelocity`).
 4. **Foot IK & Step Leveling**:
@@ -162,9 +165,9 @@ The character mesh uses a unified multi-zone tactical PBR shader:
 
 ---
 
-## 6. 7-Zone Socket-Driven 3D Tactical Armor Rig ([`UFPSOperatorGearComponent`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSOperatorGearComponent.h))
+## 6. 7-Zone Socket-Driven 3D Tactical Armor Rig ([`UFPSOperatorGearComponent`](../Source/NobleFermi/Character/FPSOperatorGearComponent.h))
 
-To transform `SK_BaseMale` into the heavily armored **Task Force Echo Operator** while maintaining 100% compatibility with the 21-bone `FFPSHumanSkeleton` and `UFPSAnimInstance` C++ solvers, [`UFPSOperatorGearComponent`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSOperatorGearComponent.cpp) constructs and pins 12 multi-section `UProceduralMeshComponent` assemblies across all 7 anatomical loadout zones:
+To transform `SK_BaseMale` into the heavily armored **Task Force Echo Operator** while maintaining 100% compatibility with the 21-bone `FFPSHumanSkeleton` and `UFPSAnimInstance` C++ solvers, [`UFPSOperatorGearComponent`](../Source/NobleFermi/Character/FPSOperatorGearComponent.cpp) constructs and pins 12 multi-section `UProceduralMeshComponent` assemblies across all 7 anatomical loadout zones:
 
 | Zone | Target Bone(s) | Procedural Mesh Component | 3D Hard-Surface & Tactical Loadout Geometry |
 | :--- | :--- | :--- | :--- |
@@ -179,7 +182,7 @@ To transform `SK_BaseMale` into the heavily armored **Task Force Echo Operator**
 
 ### 6.1 `100x` FBX Bone-Scale Immunity Architecture
 Because `SK_BaseMale.fbx` was authored in Blender in meters (`1.80m`) and imported into Unreal Engine centimeters (`180 cm`), the armature bones carry an internal `100.0` scale factor (`Scale3D = (100, 100, 100)`). Attaching child components directly to a bone socket causes them to inherit `100x` scaling.
-- **Solution**: All 12 `UProceduralMeshComponent` gear zones (and `CarbineProcMesh`) attach to the unscaled actor root (`TurntableRoot` on [`AFPSCharacterPreviewActor`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacterPreviewActor.cpp) or `GetCapsuleComponent()` on [`AFPSCharacter`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacter.cpp)), and `UFPSOperatorGearComponent::UpdateGearTransforms()` pins each mesh every frame in World Space using `BodyMesh->GetBoneLocation(BoneName, EBoneSpaces::WorldSpace)` and orthonormalized parent-to-child limb vectors (`FRotationMatrix::MakeFromYZ`) with `WorldScale3D = (1, 1, 1)`.
+- **Solution**: All 12 `UProceduralMeshComponent` gear zones (and `CarbineProcMesh`) attach to the unscaled actor root (`TurntableRoot` on [`AFPSCharacterPreviewActor`](../Source/NobleFermi/Character/FPSCharacterPreviewActor.cpp) or `GetCapsuleComponent()` on [`AFPSCharacter`](../Source/NobleFermi/Character/FPSCharacter.cpp)), and `UFPSOperatorGearComponent::UpdateGearTransforms()` pins each mesh every frame in World Space using `BodyMesh->GetBoneLocation(BoneName, EBoneSpaces::WorldSpace)` and orthonormalized parent-to-child limb vectors (`FRotationMatrix::MakeFromYZ`) with `WorldScale3D = (1, 1, 1)`.
 
 ### 6.2 Menu Low-Ready Carbine Stance & Camera Framing
 - **Authoritative Low-Ready Pose (`UFPSAnimInstance`)**: When owned by `AFPSCharacterPreviewActor` (`bIsMenuPreview = true`, `MenuPoseIndex = 0`), `UFPSAnimInstance` poses the Operator in a grounded shoulder-width stance with slow `0.25 Hz` chest respiration, `-3.0°` chin tuck, right hand gripping the carbine pistol grip in front of the right pectoral, and left hand solved via Two-Bone IK onto the forward handguard along a `-36°` downward / `-28°` cross-body diagonal.

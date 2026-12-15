@@ -1,5 +1,8 @@
 # THE FERMI PARADOX ENGINE // TECHNICAL ARCHITECTURE & PHYSICS SPECIFICATION
 
+> **Background.** The design of the Fermi abilities. The time bubble, decoy and phase-swap still work this way. The camera values and the dive pose belong to the older operator.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 > **Subsystem**: Phase 8A & 8B — 3rd-Person OTS Camera Overhaul, Omnidirectional Ballistic Dive, Localized Chrono-Dilation Field, Acoustic Hologram Echo & Mid-Air Quantum Phase-Swap  
 > **Module**: `Source/NobleFermi/Character/` & `Source/NobleFermi/Combat/`  
 > **Engine**: Unreal Engine 5.8 (C++20, 128 Hz Tickrate, Lumen Real-Time Illumination)
@@ -44,7 +47,7 @@
 
 ## 2. 3rd-Person Over-The-Shoulder (OTS) Camera & Hybrid Optic Rig
 
-Implemented in [`AFPSCharacter`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacter.h) (`UpdateThirdPersonCamera`), the camera system combines *Ghost Recon / Max Payne 3* over-the-shoulder spatial awareness with instant corner-peeking and hybrid first-person optic precision.
+Implemented in [`AFPSCharacter`](../Source/NobleFermi/Character/FPSCharacter.h) (`UpdateThirdPersonCamera`), the camera system combines *Ghost Recon / Max Payne 3* over-the-shoulder spatial awareness with instant corner-peeking and hybrid first-person optic precision.
 
 ### 2.1 Camera States & Kinematic Parameters
 
@@ -68,7 +71,7 @@ $$s(t + \Delta t) = \text{FInterpTo}\!\left(s(t),\; s_{\text{target}},\; \Delta 
 
 ## 3. Max Payne Omnidirectional Ballistic Dive & Posture Kinematics
 
-Implemented across [`UFPSCharacterMovementComponent`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacterMovementComponent.h) and [`AFPSCharacter`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacter.cpp).
+Implemented across [`UFPSCharacterMovementComponent`](../Source/NobleFermi/Character/FPSCharacterMovementComponent.h) and [`AFPSCharacter`](../Source/NobleFermi/Character/FPSCharacter.cpp).
 
 ### 3.1 Trigger Inputs & Stamina Gate
 A Ballistic Dive can be triggered while on the ground via any of three ergonomic input chords:
@@ -109,7 +112,7 @@ $$\text{Roll}_{\text{target}} = \alpha_{\text{fwd}} \cdot \theta_{\text{dive}}, 
 
 ## 4. Localized "Fermi Time-Dilation Field" (`AFPSFermiTimeBubble`)
 
-Defined in [`FPSFermiTimeBubble.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSFermiTimeBubble.h) and [`FPSFermiTimeBubble.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSFermiTimeBubble.cpp).
+Defined in [`FPSFermiTimeBubble.h`](../Source/NobleFermi/Combat/FPSFermiTimeBubble.h) and [`FPSFermiTimeBubble.cpp`](../Source/NobleFermi/Combat/FPSFermiTimeBubble.cpp).
 
 ### 4.1 Differential Relativistic Time Dilation
 Unlike global `UGameplayStatics::SetGlobalTimeDilation` (which breaks multiplayer synchronization by slowing the entire server), `AFPSFermiTimeBubble` applies **localized per-actor `CustomTimeDilation`** strictly to actors overlapping its $R = 450.0\text{ cm}$ ($4.5\text{ m}$) radius for $T_{\text{bubble}} = 2.4\text{ s}$ of real-world time:
@@ -122,12 +125,12 @@ $$\gamma(\mathbf{x}, A) = \begin{cases} \gamma_{\text{owner}} = 0.55 & \text{if 
 - **Deterministic Cleanup**: `DilatedActors` stores weak pointers (`TSet<TWeakObjectPtr<AActor>>`) to every affected `APawn`, `AFPSProjectileBase`, and `AFPSBallisticTracer`. Exiting the $450\text{ cm}$ sphere or destroying the bubble (`EndPlay`) immediately restores `CustomTimeDilation = 1.0f`.
 
 ### 4.2 Physicalized Slow-Motion Ballistic Tracers (`AFPSBallisticTracer`)
-Defined in [`FPSBallisticTracer.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSBallisticTracer.h) and [`FPSBallisticTracer.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSBallisticTracer.cpp).
+Defined in [`FPSBallisticTracer.h`](../Source/NobleFermi/Combat/FPSBallisticTracer.h) and [`FPSBallisticTracer.cpp`](../Source/NobleFermi/Combat/FPSBallisticTracer.cpp).
 - Whenever `AFPSWeaponBase::FireShot()` executes, it spawns an `AFPSBallisticTracer` consisting of a $14\text{ cm}$ glowing brass slug (`BrassSlugMesh`) and a $110\text{ cm}$ wake streak (`WakeTrailMesh`).
 - When fired inside or passing through an active `AFPSFermiTimeBubble`, tracer speed drops to $V_{\text{dilated}} = 2,800\text{ cm/s}$ (and is further scaled by $\gamma_{\text{enemy}} = 0.25$ inside the bubble), letting operators watch bullets slice through the air in 3rd-person slow motion.
 
 ### 4.3 Piecewise Hitscan-to-Slug Conversion (`AFPSDilatedBulletActor`)
-Defined in [`FPSDilatedBulletActor.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Weapons/FPSDilatedBulletActor.h) and [`FPSDilatedBulletActor.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Weapons/FPSDilatedBulletActor.cpp).
+Defined in [`FPSDilatedBulletActor.h`](../Source/NobleFermi/Weapons/FPSDilatedBulletActor.h) and [`FPSDilatedBulletActor.cpp`](../Source/NobleFermi/Weapons/FPSDilatedBulletActor.cpp).
 - **The Infinite-Speed Ray Paradox**: Standard instantaneous hitscan rays travel at infinite velocity ($\infty \cdot 0.25 = \infty$), which would instantly eliminate players inside a slow-motion field without affording reaction time.
 - **Piecewise Conversion Logic**:
   1. **Shooter Inside Fermi Bubble**: When firing from inside an active bubble, hitscan is suppressed immediately at the barrel. In its place, an `AFPSDilatedBulletActor` spawns traveling at $1,400\text{ cm/s}$ ($14\text{ m/s}$) with a per-frame continuous sphere sweep ($R = 5\text{ cm}$) and bone damage zoning via `UFPSHealthComponent`.
@@ -139,7 +142,7 @@ Defined in [`FPSDilatedBulletActor.h`](file:///c:/Users/Boris/Documents/antigrav
 
 ## 5. "Fermi Echo" Acoustic Hologram Decoy & Quantum Phase-Swap (`AFPSFermiDecoyActor`)
 
-Defined in [`FPSFermiDecoyActor.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSFermiDecoyActor.h) and [`FPSFermiDecoyActor.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSFermiDecoyActor.cpp).
+Defined in [`FPSFermiDecoyActor.h`](../Source/NobleFermi/Combat/FPSFermiDecoyActor.h) and [`FPSFermiDecoyActor.cpp`](../Source/NobleFermi/Combat/FPSFermiDecoyActor.cpp).
 
 ```mermaid
 sequenceDiagram
@@ -179,7 +182,7 @@ When `TriggerFermiEchoOrQuantumSwap()` is invoked while `IsFermiDecoyActive()` i
 
 ## 6. Slate C++ HUD Chrono & Quantum Telemetry (`SFPSHUDWidget`)
 
-Implemented in [`FPSHUDWidget.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/UI/FPSHUDWidget.h) and [`FPSHUDWidget.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/UI/FPSHUDWidget.cpp):
+Implemented in [`FPSHUDWidget.h`](../Source/NobleFermi/UI/FPSHUDWidget.h) and [`FPSHUDWidget.cpp`](../Source/NobleFermi/UI/FPSHUDWidget.cpp):
 1. **Bottom-Left `FERMI DIVE // CHRONO FIELD` Bar**:
    - **Ready**: `FERMI DIVE // [READY - ALT / DIVE]` rendered in glowing phosphor teal (`#00F0DC`).
    - **Active**: `FERMI DIVE // [ACTIVE // 0.25x TIME DILATION 2.4s]` with a pulsing cyan progress bar.

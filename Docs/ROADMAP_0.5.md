@@ -1,5 +1,12 @@
 # Noble Fermi 0.5.0-alpha roadmap
 
+> **Parked since 14 December 2026.** The single-player campaign comes first: [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md).
+>
+> - **Track A** (online PvP) waits until the campaign is finished. What A1 found and fixed still holds.
+> - **B1** (wearables) is in use. **B2** (loadouts) waits.
+> - **B3** (real guns, magazines, optics) moved to the new roadmap as A2 and A3. The details below are still the instructions for it.
+> - "Where things stand" is from November. Since then the operator moved to the UEFN Mannequin and the missions were added.
+
 **Release goal:** two players on different networks join the same match. Each spawns in the loadout they picked in
 the menu, with the gear and gun they chose. The gun reloads with a real magazine and carries a working optic. Both
 players see each other's gear and gun.

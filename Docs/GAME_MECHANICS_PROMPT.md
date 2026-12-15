@@ -1,3 +1,6 @@
+> **Historic.** The original prompts for the Fermi abilities. Do not run them again: the abilities exist.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 Combining **Concept 1 (Max Payne / Superhot Time-Dilation Dives)** and **Concept 4 (Acoustic Hologram Decoys & Quantum Phase-Swapping)** creates an absolute monster of a gameplay loop—and it turns the title **"Noble Fermi"** from a cool code-name into the literal physics core of the game.
 
 ### The Core Mechanic: "The Fermi Paradox Engine" (Dive, Clone, Swap, Shatter Time)

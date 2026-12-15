@@ -1,5 +1,8 @@
 # Phase 11: Frictionless User Management, Cloudflare D1 Auth Backend & UE 5.8 Client Authentication
 
+> **Parked.** Accounts and online profiles. Parked: the campaign does not need an account.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 ## 1. Architectural Overview
 Phase 11 establishes a high-security, zero-friction, cross-platform **Operator Authentication & Cloud Profile Synchronization** system bridging the official web portal ([https://noble-fermi.pages.dev/](https://noble-fermi.pages.dev/)) and the Unreal Engine 5.8 standalone C++20 client (`NobleFermi.exe`).
 

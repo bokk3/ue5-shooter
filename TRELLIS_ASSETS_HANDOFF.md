@@ -1,5 +1,8 @@
 # Handoff: Trellis asset batch, 2026-11-25
 
+> **Historic.** A handover report of 25 November 2026. That work is finished and committed. How the pipeline works is in [Scripts/Trellis](Scripts/Trellis/README.md).
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](Docs/ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](Docs/AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 You're taking over the Noble Fermi project in `D:\epuc\Projects\noble-fermi` (UE 5.8 at `D:\epuc\UE_5.8`), branch
 `feat/pvp-foundation`. A side session finished the generated-asset work below. Nothing from it is committed yet.
 

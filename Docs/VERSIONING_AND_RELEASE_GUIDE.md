@@ -40,6 +40,17 @@ Example: **`v0.4.0-alpha`**
 - **`v0.3.0-alpha`**: 11-Sector tactical radial weapon wheel (`UFPSWeaponWheelWidget`), 3D gun models with transparent thumbnails, and modal telemetry inspector.
 - **`v0.4.0-alpha`**: Restored clean high-fidelity Vanguard Spec-Ops operator (`SK_BaseMale` / `SM_Soldier_Posed`), dual PBR diffuse/normal materials, illuminated turntable plinth in 3D rain-streaked hangar diorama, and live Win32 GDI splash screen progress bar & loading telemetry.
 
+**Planned from here** (proposal, see [decision 5 of the roadmap](ROADMAP_SINGLE_PLAYER.md#12-open-decisions)):
+
+| Version | Contents |
+|---|---|
+| `0.5.0` | Missions one and two at full quality, the new basic actions, saved progress |
+| `0.6.0` | Missions three to five |
+| `0.7.0` | Missions six to eight: the whole campaign |
+| `0.8.0` | Balanced, mixed and tested on other PCs |
+
+Before any release, add the mission maps to `MapsToCook` in `Config/DefaultGame.ini`. They are not on that list yet.
+
 ---
 
 ## 3. Version Tracking Locations Checklist

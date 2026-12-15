@@ -62,7 +62,9 @@ Rifle, pistol and shotgun animations (locomotion, aim offsets, fire, reload, equ
 
 ## Operator animation blueprint
 
-`/Game/NobleFermi/Characters/ABP_FPSOperator` (committed) is generated, not hand-edited. It is a copy of the sample's `SandboxCharacter_CMC_ABP`, re-parented onto `UFPSOperatorAnimInstance`, with a weapon layer inserted before the Output Pose by the `NobleFermiEditor` module (`UFPSAnimGraphTools::AddWeaponUpperBodyLayer`):
+The operator uses the sample's own `/Game/Blueprints/SandboxCharacter_CMC_ABP`, changed by a script and never by hand. The script re-parents it onto `UFPSOperatorAnimInstance`, and the `NobleFermiEditor` module (`UFPSAnimGraphTools::AddWeaponUpperBodyLayer`) inserts a weapon layer before the Output Pose.
+
+**It is not in git**, because it is the sample's file. On a new PC, run the script below after steps 1 to 4 of both samples; until then the operator holds no weapon properly. It has to keep its name: the sample's chooser tables only accept `SandboxCharacter_CMC_ABP_C`, and a renamed copy (the earlier `ABP_FPSOperator`) no longer walks.
 
 ```
 sample motion matching ──────────────────────────────────────────────┐ base

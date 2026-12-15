@@ -1,5 +1,8 @@
 # HANDOFF REPORT: TACHYON ANIMATED HERO SPLASH SCREEN
 
+> **Historic.** A handover report of 6 November 2026 about the animated logo. That work is finished.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](Docs/ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](Docs/AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 **Date**: November 6, 2026  
 **Target Repository**: `noble-fermi` (`C:\Users\Boris\Documents\antigravity\noble-fermi`)  
 **Primary Author/Agent**: Web Studio & Graphics Agent  
@@ -9,10 +12,10 @@
 
 ## 1. Executive Summary
 
-As requested, the authentic **Tachyon Studio animated laser-cut hero logo** (`LaserCutLogo.tsx` from the studio web portal) has been implemented natively in C++ inside [`Source/NobleFermi/NobleFermi.cpp`](file:///C:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/NobleFermi.cpp) as a zero-stutter startup splash screen.
+As requested, the authentic **Tachyon Studio animated laser-cut hero logo** (`LaserCutLogo.tsx` from the studio web portal) has been implemented natively in C++ inside [`Source/NobleFermi/NobleFermi.cpp`](Source/NobleFermi/NobleFermi.cpp) as a zero-stutter startup splash screen.
 
 ### Non-Destructive Scope Guarantee
-- **Strictly scoped to [`Source/NobleFermi/NobleFermi.cpp`](file:///C:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/NobleFermi.cpp)**.
+- **Strictly scoped to [`Source/NobleFermi/NobleFermi.cpp`](Source/NobleFermi/NobleFermi.cpp)**.
 - **Zero changes** to characters (`SK_BaseMale`, `ABP_BaseMale`), weapon components (`FPSWeaponBase`, `FPSEquipmentComponent`), locomotion, materials, audio assets, or gameplay maps.
 - Verified cleanly compiled with `Build_NobleFermi.bat` (UnrealBuildTool / UE 5.8) with **0 errors**.
 
@@ -90,10 +93,10 @@ For rapid iteration or automated test runs where developers want to bypass the T
 
 ## 6. Relevant Code References
 
-- **Implementation File**: [`Source/NobleFermi/NobleFermi.cpp`](file:///C:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/NobleFermi.cpp)
+- **Implementation File**: [`Source/NobleFermi/NobleFermi.cpp`](Source/NobleFermi/NobleFermi.cpp)
   - `BuildTachyonSplashAudioBuffer()`: lines 151–269
   - `RunTachyonTransparentSplash()`: lines 371–847
   - `SplashWorkerLoop()`: lines 849–1096
   - `StartupModule()` / `ShutdownModule()`: lines 1100–1135
-- **Reference Web Implementation**: [`LaserCutLogo.tsx`](file:///C:/Users/Boris/Documents/antigravity/game-studio/studio-monorepo/apps/web-gateway/src/components/ui/LaserCutLogo.tsx)
+- **Reference Web Implementation**: `LaserCutLogo.tsx`
 - **Branding BGRA Asset**: `Content/Splash/tachyon_logo_840x470.bgra` (1,579,200 bytes)

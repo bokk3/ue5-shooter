@@ -1,4 +1,8 @@
 # Noble Fermi - Current Implemented Features Inventory
+
+> **Historic.** An inventory of 1 November 2026, from before the current operator, the missions and the graphics options. The feature freeze no longer applies.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 **Document Date:** November 1, 2026  
 **Scope:** Exhaustive audit of all gameplay, animation, weapon, vital, economy, and framework systems currently present in the C++ and content codebase.  
 **Directive:** Feature freeze in effect. No new systems or features until existing systems operate cleanly and reliably in the base game framework.
@@ -23,10 +27,10 @@
 ## 2. Deep Dive: Locomotion & Movement Mechanics
 
 ### Implemented Files
-- [`Source/NobleFermi/Character/FPSCharacterMovementComponent.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacterMovementComponent.h)
-- [`Source/NobleFermi/Character/FPSCharacterMovementComponent.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacterMovementComponent.cpp)
-- [`Source/NobleFermi/Character/FPSCharacter.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacter.h)
-- [`Source/NobleFermi/Character/FPSCharacter.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacter.cpp)
+- [`Source/NobleFermi/Character/FPSCharacterMovementComponent.h`](../Source/NobleFermi/Character/FPSCharacterMovementComponent.h)
+- [`Source/NobleFermi/Character/FPSCharacterMovementComponent.cpp`](../Source/NobleFermi/Character/FPSCharacterMovementComponent.cpp)
+- [`Source/NobleFermi/Character/FPSCharacter.h`](../Source/NobleFermi/Character/FPSCharacter.h)
+- [`Source/NobleFermi/Character/FPSCharacter.cpp`](../Source/NobleFermi/Character/FPSCharacter.cpp)
 
 ### State
 1. **Movement Speeds**:
@@ -48,12 +52,12 @@
 ## 3. Deep Dive: Weapon, Reload & Switching Architecture
 
 ### Implemented Files
-- [`Source/NobleFermi/Weapons/FPSWeaponBase.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Weapons/FPSWeaponBase.h)
-- [`Source/NobleFermi/Weapons/FPSWeaponBase.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Weapons/FPSWeaponBase.cpp)
-- [`Source/NobleFermi/Inventory/FPSInventoryComponent.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Inventory/FPSInventoryComponent.h)
-- [`Source/NobleFermi/Inventory/FPSInventoryComponent.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Inventory/FPSInventoryComponent.cpp)
-- [`Source/NobleFermi/Character/FPSAnimInstance.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSAnimInstance.h)
-- [`Source/NobleFermi/Character/FPSAnimInstance.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSAnimInstance.cpp)
+- [`Source/NobleFermi/Weapons/FPSWeaponBase.h`](../Source/NobleFermi/Weapons/FPSWeaponBase.h)
+- [`Source/NobleFermi/Weapons/FPSWeaponBase.cpp`](../Source/NobleFermi/Weapons/FPSWeaponBase.cpp)
+- [`Source/NobleFermi/Inventory/FPSInventoryComponent.h`](../Source/NobleFermi/Inventory/FPSInventoryComponent.h)
+- [`Source/NobleFermi/Inventory/FPSInventoryComponent.cpp`](../Source/NobleFermi/Inventory/FPSInventoryComponent.cpp)
+- [`Source/NobleFermi/Character/FPSAnimInstance.h`](../Source/NobleFermi/Character/FPSAnimInstance.h)
+- [`Source/NobleFermi/Character/FPSAnimInstance.cpp`](../Source/NobleFermi/Character/FPSAnimInstance.cpp)
 
 ### State
 1. **Weapon Roster**:
@@ -70,10 +74,10 @@
 ## 4. Deep Dive: Damage, Armor, Vitals & Stamina
 
 ### Implemented Files
-- [`Source/NobleFermi/Combat/FPSHealthComponent.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSHealthComponent.h)
-- [`Source/NobleFermi/Combat/FPSHealthComponent.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Combat/FPSHealthComponent.cpp)
-- [`Source/NobleFermi/BodyMechanics/FPSHumanBones.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/BodyMechanics/FPSHumanBones.h)
-- [`Source/NobleFermi/BodyMechanics/FPSBodyMechanicsComponent.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/BodyMechanics/FPSBodyMechanicsComponent.h)
+- [`Source/NobleFermi/Combat/FPSHealthComponent.h`](../Source/NobleFermi/Combat/FPSHealthComponent.h)
+- [`Source/NobleFermi/Combat/FPSHealthComponent.cpp`](../Source/NobleFermi/Combat/FPSHealthComponent.cpp)
+- [`Source/NobleFermi/BodyMechanics/FPSHumanBones.h`](../Source/NobleFermi/BodyMechanics/FPSHumanBones.h)
+- [`Source/NobleFermi/BodyMechanics/FPSBodyMechanicsComponent.h`](../Source/NobleFermi/BodyMechanics/FPSBodyMechanicsComponent.h)
 
 ### State
 1. **Hit Detection & Bone Zones**:
@@ -94,11 +98,11 @@
 ## 5. Deep Dive: Economy, User Profile & Menu System
 
 ### Implemented Files
-- [`Source/NobleFermi/Economy/FPSEconomySubsystem.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Economy/FPSEconomySubsystem.h)
-- [`Source/NobleFermi/Economy/FPSEconomySubsystem.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Economy/FPSEconomySubsystem.cpp)
-- [`Source/NobleFermi/Auth/FPSAuthSubsystem.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Auth/FPSAuthSubsystem.h)
-- [`Source/NobleFermi/Auth/FPSAuthSubsystem.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Auth/FPSAuthSubsystem.cpp)
-- [`Source/NobleFermi/UI/FPSStartMenuGameMode.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/UI/FPSStartMenuGameMode.cpp)
+- [`Source/NobleFermi/Economy/FPSEconomySubsystem.h`](../Source/NobleFermi/Economy/FPSEconomySubsystem.h)
+- [`Source/NobleFermi/Economy/FPSEconomySubsystem.cpp`](../Source/NobleFermi/Economy/FPSEconomySubsystem.cpp)
+- [`Source/NobleFermi/Auth/FPSAuthSubsystem.h`](../Source/NobleFermi/Auth/FPSAuthSubsystem.h)
+- [`Source/NobleFermi/Auth/FPSAuthSubsystem.cpp`](../Source/NobleFermi/Auth/FPSAuthSubsystem.cpp)
+- `Source/NobleFermi/UI/FPSStartMenuGameMode.cpp` (no longer exists)
 
 ### State
 1. **Profile Persistence**:

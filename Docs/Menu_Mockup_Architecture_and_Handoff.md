@@ -1,12 +1,15 @@
 # Noble Fermi — Tactical Command Menu & Online Account Verification Documentation
 
-**Reference Mockup Image**: [`Docs/Menu_Mockup_Reference.jpg`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Docs/Menu_Mockup_Reference.jpg)
+> **Background.** How the main menu was designed. The menu still works like this; the campaign screens are planned in section 6 of the roadmap.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
+**Reference Mockup Image**: [`Docs/Menu_Mockup_Reference.jpg`](../Docs/Menu_Mockup_Reference.jpg)
 
 ---
 
 ## 1. Visual & Functional Architecture of `UMainMenuWidget`
 
-All menu UI is implemented in Pure C++20 Slate inside [`Source/NobleFermi/UI/MainMenuWidget.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/UI/MainMenuWidget.cpp) (zero UMG `.uasset` dependencies, ensuring 100% deterministic loading in standalone IoStore builds).
+All menu UI is implemented in Pure C++20 Slate inside [`Source/NobleFermi/UI/MainMenuWidget.cpp`](../Source/NobleFermi/UI/MainMenuWidget.cpp) (zero UMG `.uasset` dependencies, ensuring 100% deterministic loading in standalone IoStore builds).
 
 ### A. Custom Slate Vector Primitives (`MainMenuWidget.cpp`)
 1. **`SFPSNobleFermiEmblemWidget`**:
@@ -14,7 +17,7 @@ All menu UI is implemented in Pure C++20 Slate inside [`Source/NobleFermi/UI/Mai
 2. **`SFPSNobleFermiWordmarkWidget`**:
    - Draws the battle-scarred `"NOBLE FERMI"` wordmark with `"TACTICAL WARFARE SIMULATION"` subtitle, 4-corner Cyan/Amber HUD brackets, diagonal hacksaw shear line, and 7.62mm molten amber bullet crater.
 3. **`SFPSChamferedHudFrameWidget`**:
-   - Wraps the Left Navigation Panel and Right Mission Briefing Panel in a dark translucent wet-glass container (`#050B16` at 80% opacity) with a subtle cyan border and glowing 45° chamfered **Cyan & Amber corner brackets** matching [`Docs/Menu_Mockup_Reference.jpg`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Docs/Menu_Mockup_Reference.jpg).
+   - Wraps the Left Navigation Panel and Right Mission Briefing Panel in a dark translucent wet-glass container (`#050B16` at 80% opacity) with a subtle cyan border and glowing 45° chamfered **Cyan & Amber corner brackets** matching [`Docs/Menu_Mockup_Reference.jpg`](../Docs/Menu_Mockup_Reference.jpg).
 4. **`SFPSMenuVectorIconWidget`**:
    - Renders the 6 crisp line-art vector icons (`28x28px`) for the Left Navigation Rail:
      - `0` (`01 DEPLOYMENT`): Target reticle circle + inner ring + 4 crosshair ticks.
@@ -73,13 +76,13 @@ All menu UI is implemented in Pure C++20 Slate inside [`Source/NobleFermi/UI/Mai
 ## 2. Cloudflare D1 & 6-Digit Website Verification System
 
 - **Production Website & API**: `https://noble-fermi.pages.dev` (Cloudflare Pages project `noble-fermi`, D1 database `noble-fermi-db`).
-- **Database Schema ([`web/schema.sql`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/web/schema.sql))**:
+- **Database Schema ([`web/schema.sql`](../web/schema.sql))**:
   - `users` table includes `is_verified INTEGER NOT NULL DEFAULT 0` and `verification_code TEXT NOT NULL DEFAULT ''`.
 - **Endpoints**:
-  - `POST /api/auth/register` ([`register.js`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/web/functions/api/auth/register.js)): Creates user with `is_verified = 0` and a random 6-digit `verification_code`.
-  - `POST /api/auth/login` ([`login.js`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/web/functions/api/auth/login.js)): Returns `requires_verification: !user.is_verified` and `user.verification_code`.
-  - `POST /api/auth/verify` ([`verify.js`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/web/functions/api/auth/verify.js)): Validates `{ identifier, code }` against `users.verification_code` and sets `is_verified = 1`.
-- **Client Verification Flow ([`FPSAuthSubsystem.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Auth/FPSAuthSubsystem.cpp) & [`MainMenuWidget.cpp`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/UI/MainMenuWidget.cpp))**:
+  - `POST /api/auth/register` ([`register.js`](../web/functions/api/auth/register.js)): Creates user with `is_verified = 0` and a random 6-digit `verification_code`.
+  - `POST /api/auth/login` ([`login.js`](../web/functions/api/auth/login.js)): Returns `requires_verification: !user.is_verified` and `user.verification_code`.
+  - `POST /api/auth/verify` ([`verify.js`](../web/functions/api/auth/verify.js)): Validates `{ identifier, code }` against `users.verification_code` and sets `is_verified = 1`.
+- **Client Verification Flow ([`FPSAuthSubsystem.cpp`](../Source/NobleFermi/Auth/FPSAuthSubsystem.cpp) & [`MainMenuWidget.cpp`](../Source/NobleFermi/UI/MainMenuWidget.cpp))**:
   - Whenever an account registers on the client or logs into the client with `is_verified == false`, `OnAuthError` broadcasts `VERIFY_REQUIRED::<Callsign>::<Token>`, switching the client Auth Modal to **Slot 2 (`WEBSITE CODE VERIFICATION`)**.
   - Clicking **`[ 🌐 OPEN WEBSITE & VIEW 6-DIGIT CODE ► ]`** opens `https://noble-fermi.pages.dev/?verify=<Callsign>&token=<Token>`, which auto-logs the user into the website and opens their **Operator Dossier** displaying their 6-digit verification code.
 
@@ -111,7 +114,7 @@ npx wrangler pages deploy . --project-name=noble-fermi --branch=main --commit-di
 ## 9. 3D Hangar Diorama & Rain-Glass Optics (`AFPSMenuHangarStage`)
 
 ### 9.1 Architectural Overview
-To replace the black void behind the Operator turntable with the live 3D industrial hangar shown in `Docs/Menu_Mockup_Reference.jpg` (`menu-prop.jpeg`), [`AFPSMenuHangarStage`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Game/FPSMenuHangarStage.h) is spawned automatically by [`AFPSMenuGameMode::BeginPlay()`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Game/FPSMenuGameMode.cpp#L61-L72) at `FVector::ZeroVector` around the active [`AFPSCharacterPreviewActor`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/Character/FPSCharacterPreviewActor.h).
+To replace the black void behind the Operator turntable with the live 3D industrial hangar shown in `Docs/Menu_Mockup_Reference.jpg` (`menu-prop.jpeg`), [`AFPSMenuHangarStage`](../Source/NobleFermi/Game/FPSMenuHangarStage.h) is spawned automatically by [`AFPSMenuGameMode::BeginPlay()`](../Source/NobleFermi/Game/FPSMenuGameMode.cpp#L61-L72) at `FVector::ZeroVector` around the active [`AFPSCharacterPreviewActor`](../Source/NobleFermi/Character/FPSCharacterPreviewActor.h).
 
 Because `PreviewCamera` is positioned at `(X = +250, Y = 0, Z = 115)` looking toward `-X` (`Yaw = 180°`, `Pitch = -3°`, `FOV = 50°`):
 - **Depth into the Hangar (Behind the Operator)**: `-X` (`X = -150` to `X = -1250 cm`)
