@@ -358,6 +358,9 @@ public:
 	/** Leaves FollowCamera as the only active camera (the sample Blueprint brings its own). */
 	void KeepOnlyOperatorCameraActive();
 
+	/** A view target with this tag (a test or cut-scene camera) keeps the view; any other is replaced by the operator's camera. */
+	static inline const FName AllowedViewTag = TEXT("NFAllowedView");
+
 	/** Attaches the active weapon to hand_r at the measured grip (sample locomotion only). */
 	void AttachWeaponToOperatorHand(class AFPSWeaponBase* Weapon);
 

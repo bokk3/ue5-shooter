@@ -145,6 +145,7 @@ All from the project folder, in PowerShell.
 | Pictures of a mission | `.\Scripts\Mission\test_mission.ps1 -Map <map> -Mode Tour` |
 | From menu to mission and back | `.\Scripts\Mission\test_menu_start.ps1` |
 | Every graphics switch, pictures and fps | `.\Scripts\Mission\test_graphics.ps1` |
+| Every basic action, from the player's camera and the side, with sheets | `.\Scripts\test_actions.ps1 -Label <name> [-Compare before]` |
 | Shots frame by frame (`-Grenades` for grenades) | `.\Scripts\test_shot.ps1` |
 | Gear on the body, from ten sides | `.\Scripts\fit_wearables.ps1 -Set <names>` |
 | Two players on one PC | `.\Scripts\run_net_test.ps1` |
@@ -164,7 +165,7 @@ Add these to a launcher or a test with `-Extra`.
 | `-NFMissionZone=<n>` | Start at leg n |
 | `-NFMissionDie`, `-NFMissionNades`, `-NFMissionNight` | The bot dies twice, throws grenades, uses night vision |
 | `-NFMissionToMenu` | The bot goes back to the menu after winning |
-| `-NFActionTest` | Pictures of firing, switching and reloading, on `L_Range` |
+| `-NFActionTest` | Pictures of every basic action from the player's camera and from the side, on `L_Range`. Run it with `Scripts\test_actions.ps1` |
 | `-NFShotTest`, `-NFGrenadeTest`, `-NFRangeTest` | Pictures of a shot, of grenades, test of the range targets |
 | `-NFGfx=<names with +>` | Only these graphics switches on |
 | `-NFGfxPretend` | Show the settings as a strong PC would see them |

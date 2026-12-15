@@ -90,12 +90,12 @@ Phases 1 and 2 can run side by side ([section 10](#10-branches-and-working-side-
 
 ### Phase 0: land what we have (S)
 
-- [ ] Agent one finishes the set pieces: the test ship and mission one both play through with the bot.
-- [ ] The owner plays mission one and the test ship once.
-- [ ] Commit, push and merge `visual-polish-pass` into `master`, then start `feat/campaign`
+- [x] Agent one finishes the set pieces: the test ship and mission one both play through with the bot.
+- [x] The owner plays mission one and the test ship once.
+- [x] Commit, push and merge `visual-polish-pass` into `master`, then start `feat/campaign`
   ([section 10](#10-branches-and-working-side-by-side)).
 
-**Done when** `master` holds both missions' code and `feat/campaign` exists.
+**Done when** `master` holds both missions' code and `feat/campaign` exists. Done on 15 December 2026 (pull request 1).
 
 ### Phase 1: good hands (L)
 
@@ -339,7 +339,7 @@ the lists are in [CAMPAIGN_MISSIONS.md](CAMPAIGN_MISSIONS.md). At 7 minutes each
 | Does it build | `.\Build_NobleFermi.bat` (editor, what the launchers run) and `.\build_temp.bat` (game) | Every code change |
 | Can the mission be finished | `.\Scripts\Mission\test_mission.ps1 -Map <map> -Mode Play` | Every mission change. Must end in `MISSION COMPLETE` without `STUCK` |
 | What does it look like | `.\Scripts\Mission\test_mission.ps1 -Map <map> -Mode Tour` | Every mission change. Look at the pictures, not only the log |
-| Do the actions look right | `-NFActionTest` on `L_Range`, `.\Scripts\test_shot.ps1` | Every change to character or weapons |
+| Do the actions look right | `.\Scripts\test_actions.ps1 -Label <name> -Compare before` (`-NFActionTest` on `L_Range`), `.\Scripts\test_shot.ps1` | Every change to character or weapons |
 | How long is it really | A person plays. The log has `MISSION COMPLETE in <seconds>s, <kills> kills, <deaths> deaths` | Every mission before it counts as done |
 | Does it survive a second player | `.\Scripts\run_net_test.ps1`, plus the mission mode from section 7 | End of each phase |
 
@@ -439,8 +439,8 @@ None of these block phase 0. The recommendation is what happens if you say nothi
 In this order, once `feat/campaign` exists. Each fits in one session.
 
 1. **Camera (A1).** Change the `SampleCamera*` values and add framings per stance. Before-and-after sheet of five situations.
-2. **Action test for everything.** Extend `-NFActionTest` with dive, slide, death and throw, from the player's camera and the
-   side. All later work in phase 1 needs it.
+2. **Action test for everything. Done.** `Scripts\test_actions.ps1` takes pictures of sixteen actions, from the player's camera
+   and the side. The pictures from before phase 1 are in `Saved/Screenshots/ActionTest/before`. All later work in phase 1 needs it.
 3. **HUD for missions (A9).** Hide the PvP panels and gold pop-ups when `FPSMissionTravel::IsInMission` is true. Bigger text.
 4. **Death (A8), slide (A6), shoulder swap (A7).** The animations are there, they only need connecting.
 5. **Mission state to the server (section 7).** `AFPSMissionGameState`, the keys, and no more player 0.

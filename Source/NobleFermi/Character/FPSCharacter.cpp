@@ -765,7 +765,7 @@ void AFPSCharacter::KeepOnlyOperatorCameraActive()
 	bFindCameraComponentWhenViewTarget = true;
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	if (PC && PC->GetViewTarget() != this)
+	if (PC && PC->GetViewTarget() != this && !(PC->GetViewTarget() && PC->GetViewTarget()->ActorHasTag(AllowedViewTag)))
 	{
 		UE_LOG(LogTemp, Log, TEXT("[Locomotion] view target was %s, setting it back to %s"), *GetNameSafe(PC->GetViewTarget()), *GetName());
 		PC->SetViewTarget(this);
