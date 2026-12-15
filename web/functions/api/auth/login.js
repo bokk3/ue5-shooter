@@ -9,8 +9,17 @@ import {
   handleOptions,
   hashPassword,
   constantTimeEqual,
-  signJwt
+  signJwt,
+  generateVerificationCode,
+  clientIp,
+  rateLimit,
+  clearRateLimit,
+  tooManyRequests,
+  serverError
 } from "../utils.js";
+
+// Dummy salt/hash so unknown accounts cost the same PBKDF2 time as real ones.
+const DUMMY_SALT = "00000000000000000000000000000000";
 
 export async function onRequestOptions() {
   return handleOptions();
@@ -20,12 +29,7 @@ export async function onRequestPost(context) {
   try {
     const { request, env } = context;
 
-    if (!env.DB) {
-      return jsonResponse({
-        ok: false,
-        error: "D1 database binding 'DB' is not configured on this environment."
-      }, 500);
-    }
+    if (!env.DB) return serverError("Auth: DB binding missing", null);
 
     let body;
     try {
@@ -51,31 +55,29 @@ export async function onRequestPost(context) {
       }, 400);
     }
 
+    const ip = clientIp(request);
+    const acctKey = `login:acct:${identifier.toLowerCase()}`;
+    if (!(await rateLimit(env, `login:ip:${ip}`, 30, 900)) || !(await rateLimit(env, acctKey, 10, 900))) {
+      return tooManyRequests();
+    }
+
     // 1. Look up user by callsign OR email
     const user = await env.DB.prepare(
       "SELECT id, callsign, email, password_hash, password_salt, is_verified, verification_code FROM users WHERE LOWER(callsign) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1"
     ).bind(identifier, identifier).first();
 
-    if (!user) {
-      return jsonResponse({
-        ok: false,
-        error: "Invalid tactical credentials. Callsign/email not recognized."
-      }, 401);
+    // 2. Hash incoming password with stored salt & verify in constant time.
+    //    Same message and similar timing whether or not the account exists.
+    const computedHash = await hashPassword(password, user ? user.password_salt : DUMMY_SALT);
+    if (!user || !constantTimeEqual(computedHash, user.password_hash)) {
+      return jsonResponse({ ok: false, error: "Invalid callsign/email or passkey." }, 401);
     }
-
-    // 2. Hash incoming password with stored salt & verify in constant time
-    const computedHash = await hashPassword(password, user.password_salt);
-    if (!constantTimeEqual(computedHash, user.password_hash)) {
-      return jsonResponse({
-        ok: false,
-        error: "Invalid tactical credentials. Passkey verification failed."
-      }, 401);
-    }
+    await clearRateLimit(env, acctKey);
 
     const now = Math.floor(Date.now() / 1000);
     let verificationCode = user.verification_code;
     if (!verificationCode || verificationCode.length < 4) {
-      verificationCode = String(Math.floor(100000 + Math.random() * 900000));
+      verificationCode = generateVerificationCode();
       await env.DB.prepare(
         "UPDATE users SET last_login_at = ?, verification_code = ? WHERE id = ?"
       ).bind(now, verificationCode, user.id).run();
@@ -143,10 +145,6 @@ export async function onRequestPost(context) {
     }, 200);
 
   } catch (err) {
-    console.error("Auth login error:", err);
-    return jsonResponse({
-      ok: false,
-      error: "Authentication service error: " + (err.message || "Unknown error")
-    }, 500);
+    return serverError("Auth login error:", err);
   }
 }

@@ -90,6 +90,15 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Weather|Precipitation")
 	FVector RainVolumeExtents = FVector(1400.0f, 1600.0f, 900.0f);
 
+	/** Denser rain that shows at night too: its material glows faintly instead of waiting for a light. */
+	void UseNightRain(UMaterialInterface* Material, int32 Count);
+
+	/** 1 = normal; more during a flash of lightning. */
+	void SetRainGlow(float Glow);
+
+	/** Set by a level that has roofs: no drops where this says so. */
+	TFunction<bool(const FVector&)> IsSheltered;
+
 	UFUNCTION(BlueprintCallable, Category = "Weather")
 	void SetWeatherPreset(EFPSWeatherState NewState);
 
@@ -98,5 +107,10 @@ private:
 	void UpdateRainInstances(float DeltaTime);
 
 	TArray<FFPSRainParticleInstance> RainParticleData;
+	FVector2D StreakScale = FVector2D(0.0028, 0.32);  // width, length
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> NightRain;
+
 	float ElapsedTime = 0.0f;
 };

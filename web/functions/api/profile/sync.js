@@ -1,16 +1,21 @@
 // =============================================================================
 // NOBLE FERMI // OPERATOR PROFILE SYNCHRONIZATION ENDPOINT
 // POST /api/profile/sync
-// Bridges Unreal Engine 5.8 client economy subsystem with Cloudflare D1
-// Gracefully merges offline progression while preventing wallet tampering
+// Bridges the UE client economy with Cloudflare D1. The server is authoritative:
+// it charges for unlocks itself and caps how fast balances may grow (economy.js).
+// The response is the stored profile; the client applies it as the truth.
 // =============================================================================
 
 import {
   jsonResponse,
   handleOptions,
   getBearerToken,
-  verifyJwt
+  verifyJwt,
+  rateLimit,
+  tooManyRequests,
+  serverError
 } from "../utils.js";
+import { mergeSync, DEFAULT_UNLOCKS, DEFAULT_LOADOUT } from "../economy.js";
 
 export async function onRequestOptions() {
   return handleOptions();
@@ -19,31 +24,16 @@ export async function onRequestOptions() {
 export async function onRequestPost(context) {
   try {
     const { request, env } = context;
-
-    if (!env.DB) {
-      return jsonResponse({
-        ok: false,
-        error: "D1 database binding 'DB' is not configured on this environment."
-      }, 500);
-    }
+    if (!env.DB) return serverError("Profile sync: DB binding missing", null);
 
     const token = getBearerToken(request);
-    if (!token) {
-      return jsonResponse({
-        ok: false,
-        error: "Missing Authorization Bearer token."
-      }, 401);
-    }
-
-    const payload = await verifyJwt(token, env.JWT_SECRET);
+    const payload = token ? await verifyJwt(token, env.JWT_SECRET) : null;
     if (!payload || !payload.sub) {
-      return jsonResponse({
-        ok: false,
-        error: "Invalid or expired tactical session token."
-      }, 401);
+      return jsonResponse({ ok: false, error: "Invalid or expired session. Please sign in again." }, 401);
     }
+    const userId = String(payload.sub);
 
-    const userId = payload.sub;
+    if (!(await rateLimit(env, `sync:user:${userId}`, 30, 60))) return tooManyRequests();
 
     let body;
     try {
@@ -51,121 +41,73 @@ export async function onRequestPost(context) {
     } catch (e) {
       return jsonResponse({ ok: false, error: "Invalid JSON sync payload." }, 400);
     }
+    if (!body || typeof body !== "object") body = {};
 
-    // 1. Fetch current authoritative profile from D1
-    let existingProfile = await env.DB.prepare(
+    const now = Math.floor(Date.now() / 1000);
+    const existing = await env.DB.prepare(
       "SELECT user_id, gold_balance, opal_balance, unlocked_items_json, equipped_loadout_json, login_streak, updated_at FROM profiles WHERE user_id = ?"
     ).bind(userId).first();
 
-    const now = Math.floor(Date.now() / 1000);
-
-    let currentGold = existingProfile ? (existingProfile.gold_balance || 0) : 1500;
-    let currentOpals = existingProfile ? (existingProfile.opal_balance || 0) : 50;
-    let currentStreak = existingProfile ? (existingProfile.login_streak || 1) : 1;
-
-    // Parse current unlocked items
-    let unlockedSet = new Set();
+    let unlocked = [];
     try {
-      if (existingProfile && existingProfile.unlocked_items_json) {
-        const arr = JSON.parse(existingProfile.unlocked_items_json);
-        if (Array.isArray(arr)) {
-          arr.forEach(item => unlockedSet.add(String(item)));
+      const arr = JSON.parse(existing?.unlocked_items_json || "[]");
+      if (Array.isArray(arr)) unlocked = arr.map(String);
+    } catch {}
+
+    const stored = existing
+      ? {
+          gold: existing.gold_balance || 0,
+          opals: existing.opal_balance || 0,
+          unlocked,
+          loadoutJson: existing.equipped_loadout_json || JSON.stringify(DEFAULT_LOADOUT),
+          streak: existing.login_streak || 1,
+          updatedAt: existing.updated_at || now
         }
-      }
-    } catch (e) {}
+      : {
+          gold: 1500,
+          opals: 50,
+          unlocked: [...DEFAULT_UNLOCKS],
+          loadoutJson: JSON.stringify(DEFAULT_LOADOUT),
+          streak: 1,
+          updatedAt: now
+        };
 
-    // Default unlocks always guaranteed
-    unlockedSet.add("camo_digital");
-    unlockedSet.add("headgear_fast");
-    unlockedSet.add("vest_level4");
-    unlockedSet.add("weapon_steel");
-    unlockedSet.add("Camo_0");
-    unlockedSet.add("Headgear_0");
-    unlockedSet.add("Armor_0");
-    unlockedSet.add("WeaponFinish_0");
+    const merged = mergeSync(stored, body, now);
+    const unlockedJson = JSON.stringify(merged.unlocked);
 
-    // 2. Merge incoming unlocked items
-    if (body.unlocked_items_json) {
-      try {
-        const incoming = (typeof body.unlocked_items_json === 'string')
-          ? JSON.parse(body.unlocked_items_json)
-          : body.unlocked_items_json;
-        if (Array.isArray(incoming)) {
-          incoming.forEach(item => unlockedSet.add(String(item)));
-        }
-      } catch (e) {}
-    } else if (Array.isArray(body.unlocked_items)) {
-      body.unlocked_items.forEach(item => unlockedSet.add(String(item)));
-    }
-
-    // 3. Merge Currency Balances
-    // Client balance updates are accepted if valid non-negative integers;
-    // We allow upward progression from gameplay (e.g. earned in matches/bounties)
-    if (typeof body.gold_balance === 'number' && !isNaN(body.gold_balance)) {
-      const incomingGold = Math.max(0, Math.floor(body.gold_balance));
-      // Protect against rogue zeroing or negative values
-      currentGold = incomingGold;
-    }
-
-    if (typeof body.opal_balance === 'number' && !isNaN(body.opal_balance)) {
-      const incomingOpals = Math.max(0, Math.floor(body.opal_balance));
-      currentOpals = incomingOpals;
-    }
-
-    if (typeof body.login_streak === 'number' && !isNaN(body.login_streak)) {
-      currentStreak = Math.max(1, Math.min(365, Math.floor(body.login_streak)));
-    }
-
-    // 4. Equipped loadout JSON
-    let equippedJson = existingProfile ? (existingProfile.equipped_loadout_json || "") : "";
-    if (body.equipped_loadout_json) {
-      equippedJson = (typeof body.equipped_loadout_json === 'string')
-        ? body.equipped_loadout_json
-        : JSON.stringify(body.equipped_loadout_json);
-    } else if (body.equipped_loadout && typeof body.equipped_loadout === 'object') {
-      equippedJson = JSON.stringify(body.equipped_loadout);
-    }
-
-    if (!equippedJson) {
-      equippedJson = JSON.stringify({ camo: 0, headgear: 0, armor: 0, weaponFinish: 0, theater: 0 });
-    }
-
-    const mergedUnlockedJson = JSON.stringify([...unlockedSet]);
-
-    // 5. Update D1
-    if (existingProfile) {
+    if (existing) {
       await env.DB.prepare(
-        `UPDATE profiles 
+        `UPDATE profiles
          SET gold_balance = ?, opal_balance = ?, unlocked_items_json = ?, equipped_loadout_json = ?, login_streak = ?, updated_at = ?
          WHERE user_id = ?`
-      ).bind(currentGold, currentOpals, mergedUnlockedJson, equippedJson, currentStreak, now, userId).run();
+      ).bind(merged.gold, merged.opals, unlockedJson, merged.loadoutJson, merged.streak, now, userId).run();
     } else {
+      const user = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(userId).first();
+      if (!user) return jsonResponse({ ok: false, error: "Invalid or expired session. Please sign in again." }, 401);
       await env.DB.prepare(
         `INSERT INTO profiles (user_id, gold_balance, opal_balance, unlocked_items_json, equipped_loadout_json, login_streak, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).bind(userId, currentGold, currentOpals, mergedUnlockedJson, equippedJson, currentStreak, now).run();
+      ).bind(userId, merged.gold, merged.opals, unlockedJson, merged.loadoutJson, merged.streak, now).run();
     }
 
-    const updatedProfile = {
-      user_id: userId,
-      gold_balance: currentGold,
-      opal_balance: currentOpals,
-      unlocked_items_json: mergedUnlockedJson,
-      equipped_loadout_json: equippedJson,
-      login_streak: currentStreak,
-      updated_at: now
-    };
+    if (merged.rejected.length || merged.capped) {
+      console.warn("Profile sync adjusted", { userId, rejected: merged.rejected, capped: merged.capped });
+    }
 
     return jsonResponse({
       ok: true,
-      profile: updatedProfile
+      adjusted: merged.rejected.length > 0 || merged.capped,
+      profile: {
+        user_id: userId,
+        gold_balance: merged.gold,
+        opal_balance: merged.opals,
+        unlocked_items_json: unlockedJson,
+        equipped_loadout_json: merged.loadoutJson,
+        login_streak: merged.streak,
+        updated_at: now
+      }
     }, 200);
-
   } catch (err) {
-    console.error("Profile sync error:", err);
-    return jsonResponse({
-      ok: false,
-      error: "Profile sync failed: " + (err.message || "Unknown error")
-    }, 500);
+    return serverError("Profile sync error:", err);
   }
 }

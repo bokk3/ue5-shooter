@@ -11,7 +11,7 @@ AFPSBallisticTracer::AFPSBallisticTracer()
 	RootComponent = TracerRoot;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BaseMatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BaseMatFinder(TEXT("/Game/NobleFermi/FX/M_FX_Tracer.M_FX_Tracer"));
 
 	BrassSlugMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BrassSlugMesh"));
 	BrassSlugMesh->SetupAttachment(TracerRoot);

@@ -1,4 +1,7 @@
 #include "Game/FPSMenuGameMode.h"
+#include "Misc/App.h"
+#include "Settings/FPSGraphicsOptions.h"
+#include "UI/FPSSystemCheckWidget.h"
 #include "EngineUtils.h"
 #include "Game/FPSMenuPlayerController.h"
 #include "Game/FPSMenuHangarStage.h"
@@ -87,6 +90,8 @@ void AFPSMenuGameMode::BeginPlay()
 	}
 #endif
 	UKismetSystemLibrary::ExecuteConsoleCommand(GetWorld(), TEXT("DisableAllScreenMessages"));
+	// What can this graphics card do? The first time, pick the preset that suits it.
+	const bool bShowSystemCheck = UFPSGraphicsOptions::CheckSystem(GetWorld()) && !FApp::IsUnattended();
 	// Enforce baseline iGPU optimization on fresh startup if no user config exists yet
 	if (GConfig && GetWorld())
 	{
@@ -158,6 +163,10 @@ void AFPSMenuGameMode::BeginPlay()
 					ActiveMenuWidget->SetPreviewActor(ActivePreviewActor);
 				}
 				ActiveMenuWidget->AddToViewport(0);
+				if (bShowSystemCheck || FParse::Param(FCommandLine::Get(), TEXT("NFSystemCheck")))
+				{
+					UFPSSystemCheckWidget::Show(GetWorld());
+				}
 			}
 		}
 	}
@@ -186,6 +195,10 @@ void AFPSMenuGameMode::BeginPlay()
 					else if (MenuSectionStr.Equals(TEXT("Customization"), ESearchCase::IgnoreCase) || MenuSectionStr.Equals(TEXT("Operator"), ESearchCase::IgnoreCase))
 					{
 						ActiveMenuWidget->NavigateToSection(EFPSMenuSection::Customization);
+					}
+					else if (MenuSectionStr.Equals(TEXT("Settings"), ESearchCase::IgnoreCase))
+					{
+						ActiveMenuWidget->NavigateToSection(EFPSMenuSection::Settings);
 					}
 					else if (MenuSectionStr.Equals(TEXT("DailyRewards"), ESearchCase::IgnoreCase) || MenuSectionStr.Equals(TEXT("ArmoryVault"), ESearchCase::IgnoreCase))
 					{

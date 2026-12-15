@@ -1,5 +1,8 @@
 # PLAYER LOCOMOTION, WEAPON STANCES & KINEMATICS // TECHNICAL PLAN & IMPLEMENTATION ROADMAP
 
+> **Historic.** A plan for the older 21-bone operator. The current one moves with motion matching, so this no longer applies.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 > **Subsystem**: Operator Animation, Full-Body 3rd-Person Locomotion, Weapon Stances & Kinetic Mobility  
 > **Module**: `Source/NobleFermi/Character/` & `Content/Characters/BaseMale/`  
 > **Target Branch**: `body-v1`  

@@ -1,4 +1,6 @@
 #include "UI/MainMenuWidget.h"
+#include "Settings/FPSGraphicsOptions.h"
+#include "UI/SFPSGraphicsOptionsPanel.h"
 #include "Game/FPSMenuGameMode.h"
 #include "Game/FPSMenuHangarStage.h"
 
@@ -45,6 +47,8 @@
 #include "Styling/CoreStyle.h"
 
 #include "Misc/CommandLine.h"
+#include "Mission/FPSMissionTravel.h"
+#include "TimerManager.h"
 
 #include "Economy/FPSEconomySubsystem.h"
 
@@ -507,6 +511,20 @@ public:
 			FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), B2, ESlateDrawEffect::None, StrokeCol, true, 1.4f);
 			FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), B3, ESlateDrawEffect::None, StrokeCol, true, 1.4f);
 			FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), B4, ESlateDrawEffect::None, MWTheme::CyanAccent, true, 1.4f);
+		}
+		else if (IconIndex == 6) // 07: Framed Grid (ASSET GALLERY)
+		{
+			const TArray<TArray<FVector2D>> Frames = {
+				{ Pt(3, 4), Pt(12, 4), Pt(12, 12), Pt(3, 12), Pt(3, 4) },
+				{ Pt(16, 4), Pt(25, 4), Pt(25, 12), Pt(16, 12), Pt(16, 4) },
+				{ Pt(3, 16), Pt(12, 16), Pt(12, 24), Pt(3, 24), Pt(3, 16) },
+				{ Pt(16, 16), Pt(25, 16), Pt(25, 24), Pt(16, 24), Pt(16, 16) },
+			};
+			for (int32 i = 0; i < Frames.Num(); ++i)
+			{
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), Frames[i], ESlateDrawEffect::None,
+					i == 3 ? MWTheme::CyanAccent : StrokeCol, true, 1.5f);
+			}
 		}
 		else // 06: Mechanical Gear Cog (SYSTEM OPTIONS)
 		{
@@ -2749,11 +2767,20 @@ void UMainMenuWidget::PlayTacticalFeedbackSound(bool bIsClick)
 	}
 }
 
+namespace { void OpenMission(UUserWidget* Widget); }
+
 void UMainMenuWidget::NativeConstruct()
 
 {
 
 	Super::NativeConstruct();
+
+	// -NFMenuMission: press PLAY: MARE ESCURA after 15 seconds, to test the way from the menu into the mission.
+	if (FParse::Param(FCommandLine::Get(), TEXT("NFMenuMission")))
+	{
+		FTimerHandle Handle;
+		GetWorld()->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]() { OpenMission(this); }), 15.0f, false);
+	}
 
 	if (!TransitionSound)
 	{
@@ -2966,6 +2993,32 @@ void UMainMenuWidget::SetPreviewActor(AFPSCharacterPreviewActor* InPreviewActor)
 
 
 
+namespace
+{
+	/** Opens L_AssetGallery (Scripts/Trellis/create_gallery_map.py) as the operator: Range theater, so no arena and no bots. */
+	void OpenAssetGallery(UUserWidget* Widget)
+	{
+		if (APlayerController* PC = Widget->GetOwningPlayer())
+		{
+			PC->SetInputMode(FInputModeGameOnly());
+			PC->bShowMouseCursor = false;
+		}
+		UGameplayStatics::OpenLevel(Widget, FName(TEXT("/Game/NobleFermi/Maps/L_AssetGallery")), true,
+			TEXT("game=/Script/NobleFermi.FPSMultiplayerGameMode?Theater=Range?Bots=0"));
+	}
+
+	/** Opens the single-player mission (Scripts/Mission/create_mission_map.py). */
+	void OpenMission(UUserWidget* Widget)
+	{
+		if (APlayerController* PC = Widget->GetOwningPlayer())
+		{
+			PC->SetInputMode(FInputModeGameOnly());
+			PC->bShowMouseCursor = false;
+		}
+		FPSMissionTravel::OpenMission(Widget);
+	}
+}
+
 TSharedRef<SWidget> UMainMenuWidget::RebuildWidget()
 {
 		// Left Navigation Row Builder matching Docs/Menu_Mockup_Reference.jpg (01..06 with Vector Icons & Dividers)
@@ -3117,7 +3170,45 @@ TSharedRef<SWidget> UMainMenuWidget::RebuildWidget()
 							// 06: SYSTEM OPTIONS (Graphics / Audio / Controls)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								MakeMockupSideNavItem(TEXT("06"), 5, TEXT("SYSTEM OPTIONS"), TEXT("GRAPHICS / AUDIO / CONTROLS"), EFPSMenuSection::Settings, TabIndicatorSettings, false)
+								MakeMockupSideNavItem(TEXT("06"), 5, TEXT("SYSTEM OPTIONS"), TEXT("GRAPHICS / AUDIO / CONTROLS"), EFPSMenuSection::Settings, TabIndicatorSettings)
+							]
+							// Single-player mission: night jungle, favela, boat out
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SFPSInteractiveNavRowWidget)
+								.Section(EFPSMenuSection::Home)
+								.NumStr(TEXT("07"))
+								.IconIndex(0)
+								.Title(TEXT("PLAY: MARÉ ESCURA"))
+								.Subtitle(TEXT("SOLO MISSION // JUNGLE TO SEA"))
+								.ShowBottomDivider(true)
+								.IsSelected(false)
+								.OnClicked_Lambda([this]()
+								{
+									OpenMission(this);
+									return FReply::Handled();
+								})
+								.SparkOverlay(SparkOverlay)
+								.MenuWidget(this)
+							]
+							// 08: ASSET GALLERY (walk every imported model at real scale; opens L_AssetGallery)
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SFPSInteractiveNavRowWidget)
+								.Section(EFPSMenuSection::Home)
+								.NumStr(TEXT("08"))
+								.IconIndex(6)
+								.Title(TEXT("ASSET GALLERY"))
+								.Subtitle(TEXT("ALL MODELS AT REAL SCALE"))
+								.ShowBottomDivider(false)
+								.IsSelected(false)
+								.OnClicked_Lambda([this]()
+								{
+									OpenAssetGallery(this);
+									return FReply::Handled();
+								})
+								.SparkOverlay(SparkOverlay)
+								.MenuWidget(this)
 							]
 							// Spacer pushing bottom watermark down
 							+ SVerticalBox::Slot()
@@ -3405,6 +3496,27 @@ TSharedRef<SWidget> UMainMenuWidget::BuildHeader()
 					.Text(FText::FromString(TEXT("LOADOUT")))
 					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 8))
 					.ColorAndOpacity(MWTheme::AmberAccent)
+				]
+			]
+			// GALLERY Quick Link (also 07 in the left navigation)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 10.0f, 0.0f)
+			[
+				SNew(SButton)
+				.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+				.ToolTipText(FText::FromString(TEXT("Open the asset gallery: every imported model at real scale")))
+				.OnClicked_Lambda([this]()
+				{
+					OpenAssetGallery(this);
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("▦ GALLERY")))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 8))
+					.ColorAndOpacity(MWTheme::CyanAccent)
 				]
 			]
 			// SETTINGS Quick Link
@@ -6291,41 +6403,12 @@ TSharedRef<SWidget> UMainMenuWidget::BuildSettingsView()
 					// Granular Toggles (2x2 Grid)
 
 					+ SVerticalBox::Slot()
-
 					.AutoHeight()
-
 					.Padding(0.0f, 0.0f, 0.0f, 4.0f)
-
 					[
-
-						SNew(SHorizontalBox)
-
-						+ SHorizontalBox::Slot()
-
-						.FillWidth(0.5f)
-
-						.Padding(0.0f, 0.0f, 4.0f, 0.0f)
-
-						[
-
-							MakeToggleRow(MenuLumenLabel, TEXT("LUMEN GI: [ OFF // HIGH FPS ]"), FOnClicked::CreateUObject(this, &UMainMenuWidget::HandleMenuToggleLumenClicked))
-
-						]
-
-						+ SHorizontalBox::Slot()
-
-						.FillWidth(0.5f)
-
-						.Padding(4.0f, 0.0f, 0.0f, 0.0f)
-
-						[
-
-							MakeToggleRow(MenuVSMLabel, TEXT("VIRTUAL SHADOWS: [ OFF // FAST CSM ]"), FOnClicked::CreateUObject(this, &UMainMenuWidget::HandleMenuToggleVSMClicked))
-
-						]
-
+						SNew(SFPSGraphicsOptionsPanel, GetWorld())
+						.OnChanged(FSimpleDelegate::CreateUObject(this, &UMainMenuWidget::OnMenuGraphicsSwitched))
 					]
-
 					+ SVerticalBox::Slot()
 
 					.AutoHeight()
@@ -6530,95 +6613,9 @@ void UMainMenuWidget::ReadMenuHardwareSettings()
 
 {
 
-	bool bFoundSavedConfig = false;
-
-	if (GConfig)
-
-	{
-
-		int32 LumenVal = 0;
-
-		if (GConfig->GetInt(TEXT("SystemSettings"), TEXT("r.DynamicGlobalIlluminationMethod"), LumenVal, GEngineIni))
-
-		{
-
-			bMenuLumenActive = (LumenVal > 0);
-
-			bFoundSavedConfig = true;
-
-		}
-
-		int32 VSMVal = 0;
-
-		if (GConfig->GetInt(TEXT("SystemSettings"), TEXT("r.Shadow.Virtual.Enable"), VSMVal, GEngineIni))
-
-		{
-
-			bMenuVSMActive = (VSMVal > 0);
-
-		}
-
-		float ScreenPerc = 70.0f;
-
-		if (GConfig->GetFloat(TEXT("SystemSettings"), TEXT("r.ScreenPercentage"), ScreenPerc, GEngineIni))
-
-		{
-
-			MenuScreenPercentage = ScreenPerc;
-
-		}
-
-	}
-
-
-
-	if (!bFoundSavedConfig)
-
-	{
-
-		// Default to Laptop / Esports Preset (Preset 0) on unconfigured debug / iGPU launches
-
-		ApplyMenuGraphicsPreset(0);
-
-		return;
-
-	}
-
-
-
-	if (bMenuLumenActive && bMenuVSMActive)
-
-	{
-
-		MenuGraphicsPresetIndex = 3; // Ultra
-
-	}
-
-	else if (bMenuLumenActive && !bMenuVSMActive)
-
-	{
-
-		MenuGraphicsPresetIndex = 2; // High
-
-	}
-
-	else if (!bMenuLumenActive && MenuScreenPercentage > 80.0f)
-
-	{
-
-		MenuGraphicsPresetIndex = 1; // Balanced
-
-	}
-
-	else
-
-	{
-
-		MenuGraphicsPresetIndex = 0; // Laptop / Esports
-
-	}
-
-
+	MenuScreenPercentage = UFPSGraphicsOptions::GetRenderScale();
+	ReadPresetSwitches();
+	MenuGraphicsPresetIndex = UFPSGraphicsOptions::GetPreset();
 
 	UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
 
@@ -6693,32 +6690,6 @@ void UMainMenuWidget::UpdateMenuGraphicsUI()
 		MenuPresetBadge->SetColorAndOpacity(BadgeColor);
 
 	}
-
-
-
-	if (MenuLumenLabel.IsValid())
-
-	{
-
-		MenuLumenLabel->SetText(FText::FromString(bMenuLumenActive ? TEXT("LUMEN GI: [ ON // RAYTRACED ]") : TEXT("LUMEN GI: [ OFF // HIGH FPS ]")));
-
-		MenuLumenLabel->SetColorAndOpacity(bMenuLumenActive ? MWTheme::AmberAccent : MWTheme::TextMuted);
-
-	}
-
-
-
-	if (MenuVSMLabel.IsValid())
-
-	{
-
-		MenuVSMLabel->SetText(FText::FromString(bMenuVSMActive ? TEXT("VIRTUAL SHADOWS: [ ON // CINEMATIC ]") : TEXT("VIRTUAL SHADOWS: [ OFF // FAST CSM ]")));
-
-		MenuVSMLabel->SetColorAndOpacity(bMenuVSMActive ? MWTheme::AmberAccent : MWTheme::TextMuted);
-
-	}
-
-
 
 	if (MenuResolutionLabel.IsValid())
 
@@ -6799,307 +6770,9 @@ void UMainMenuWidget::ApplyMenuGraphicsPreset(int32 PresetIndex)
 
 
 
-	UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
-
-
-
-	switch (PresetIndex)
-
-	{
-
-	case 0: // LAPTOP / ESPORTS (MAX FPS)
-
-		MenuGraphicsPresetIndex = 0;
-
-		if (Settings)
-
-		{
-
-			Settings->SetOverallScalabilityLevel(1); // Medium / Performance
-
-			Settings->SetResolutionScaleValueEx(70.0f);
-
-			Settings->SetFrameRateLimit(60.0f);
-
-			Settings->ApplySettings(false);
-
-			Settings->SaveSettings();
-
-		}
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 2"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 70"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Nanite.MaxPixelsPerEdge 4"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 60"));
-
-		bMenuLumenActive = false;
-
-		bMenuVSMActive = false;
-
-		MenuScreenPercentage = 70.0f;
-
-		MenuFpsLimit = 60;
-
-		break;
-
-
-
-	case 1: // BALANCED (MEDIUM QUALITY)
-
-		MenuGraphicsPresetIndex = 1;
-
-		if (Settings)
-
-		{
-
-			Settings->SetOverallScalabilityLevel(2); // High
-
-			Settings->SetResolutionScaleValueEx(85.0f);
-
-			Settings->SetFrameRateLimit(120.0f);
-
-			Settings->ApplySettings(false);
-
-			Settings->SaveSettings();
-
-		}
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 3"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 2"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 85"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 2"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 120"));
-
-		bMenuLumenActive = false;
-
-		bMenuVSMActive = false;
-
-		MenuScreenPercentage = 85.0f;
-
-		MenuFpsLimit = 120;
-
-		break;
-
-
-
-	case 2: // HIGH (LUMEN SOFT GI)
-
-		MenuGraphicsPresetIndex = 2;
-
-		if (Settings)
-
-		{
-
-			Settings->SetOverallScalabilityLevel(3); // Epic
-
-			Settings->SetResolutionScaleValueEx(100.0f);
-
-			Settings->SetFrameRateLimit(144.0f);
-
-			Settings->ApplySettings(false);
-
-			Settings->SaveSettings();
-
-		}
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 4"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 3"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 0"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 100"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 2"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 144"));
-
-		bMenuLumenActive = true;
-
-		bMenuVSMActive = false;
-
-		MenuScreenPercentage = 100.0f;
-
-		MenuFpsLimit = 144;
-
-		break;
-
-
-
-	case 3: // ULTRA / BEAUTIFUL (MAX CINEMATIC - LUMEN + VIRTUAL SHADOWS)
-
-	default:
-
-		MenuGraphicsPresetIndex = 3;
-
-		if (Settings)
-
-		{
-
-			Settings->SetOverallScalabilityLevel(3); // Epic
-
-			Settings->SetResolutionScaleValueEx(100.0f);
-
-			Settings->SetFrameRateLimit(0.0f);
-
-			Settings->ApplySettings(false);
-
-			Settings->SaveSettings();
-
-		}
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DynamicGlobalIlluminationMethod 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.Virtual.Enable 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Shadow.CSM.MaxCascades 4"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ShadowQuality 3"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldShadowing 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DistanceFieldAO 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.Reflections.Allow 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Lumen.ScreenProbeGather 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricFog 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.VolumetricCloud 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.SkyLight.RealTimeReflectionCapture 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 100"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.AmbientOcclusionLevels 3"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.DepthOfFieldQuality 2"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.MotionBlurQuality 2"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ContactShadows 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.Nanite.MaxPixelsPerEdge 1"));
-
-		UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("t.MaxFPS 0"));
-
-		bMenuLumenActive = true;
-
-		bMenuVSMActive = true;
-
-		MenuScreenPercentage = 100.0f;
-
-		MenuFpsLimit = 0;
-
-		break;
-
-	}
-
-
-
-	// Persist to Engine.ini so it reloads on boot
-
-	if (GConfig)
-
-	{
-
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.DynamicGlobalIlluminationMethod"), bMenuLumenActive ? 1 : 0, GEngineIni);
-
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Shadow.Virtual.Enable"), bMenuVSMActive ? 1 : 0, GEngineIni);
-
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Lumen.Reflections.Allow"), bMenuLumenActive ? 1 : 0, GEngineIni);
-
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.VolumetricFog"), (MenuGraphicsPresetIndex >= 2) ? 1 : 0, GEngineIni);
-
-		GConfig->SetFloat(TEXT("SystemSettings"), TEXT("r.ScreenPercentage"), MenuScreenPercentage, GEngineIni);
-
-		GConfig->Flush(false, GEngineIni);
-
-	}
-
-
+	MenuGraphicsPresetIndex = FMath::Clamp(PresetIndex, 0, 3);
+	UFPSGraphicsOptions::ApplyPreset(World, MenuGraphicsPresetIndex, MenuScreenPercentage, MenuFpsLimit);
+	ReadPresetSwitches();
 
 	UpdateMenuGraphicsUI();
 
@@ -7107,93 +6780,18 @@ void UMainMenuWidget::ApplyMenuGraphicsPreset(int32 PresetIndex)
 
 
 
-void UMainMenuWidget::ToggleMenuLumen()
-
+void UMainMenuWidget::ReadPresetSwitches()
 {
-
-	UWorld* World = GetWorld();
-
-	if (!World) return;
-
-
-
-	bMenuLumenActive = !bMenuLumenActive;
-
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, bMenuLumenActive ? TEXT("r.DynamicGlobalIlluminationMethod 1") : TEXT("r.DynamicGlobalIlluminationMethod 0"));
-
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, bMenuLumenActive ? TEXT("r.Lumen.Reflections.Allow 1") : TEXT("r.Lumen.Reflections.Allow 0"));
-
-
-
-	if (GConfig)
-
-	{
-
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.DynamicGlobalIlluminationMethod"), bMenuLumenActive ? 1 : 0, GEngineIni);
-
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Lumen.Reflections.Allow"), bMenuLumenActive ? 1 : 0, GEngineIni);
-
-		GConfig->Flush(false, GEngineIni);
-
-	}
-
-
-
-	if (bMenuLumenActive && bMenuVSMActive) MenuGraphicsPresetIndex = 3;
-
-	else if (bMenuLumenActive) MenuGraphicsPresetIndex = 2;
-
-	else MenuGraphicsPresetIndex = 0;
-
-
-
-	UpdateMenuGraphicsUI();
-
+	bMenuLumenActive = UFPSGraphicsOptions::IsWanted(EFPSGraphicsOption::Lumen);
+	bMenuVSMActive = UFPSGraphicsOptions::IsWanted(EFPSGraphicsOption::VirtualShadows);
 }
 
-
-
-void UMainMenuWidget::ToggleMenuVSM()
-
+void UMainMenuWidget::OnMenuGraphicsSwitched()
 {
-
-	UWorld* World = GetWorld();
-
-	if (!World) return;
-
-
-
-	bMenuVSMActive = !bMenuVSMActive;
-
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, bMenuVSMActive ? TEXT("r.Shadow.Virtual.Enable 1") : TEXT("r.Shadow.Virtual.Enable 0"));
-
-
-
-	if (GConfig)
-
-	{
-
-		GConfig->SetInt(TEXT("SystemSettings"), TEXT("r.Shadow.Virtual.Enable"), bMenuVSMActive ? 1 : 0, GEngineIni);
-
-		GConfig->Flush(false, GEngineIni);
-
-	}
-
-
-
-	if (bMenuLumenActive && bMenuVSMActive) MenuGraphicsPresetIndex = 3;
-
-	else if (bMenuLumenActive) MenuGraphicsPresetIndex = 2;
-
-	else MenuGraphicsPresetIndex = 0;
-
-
-
+	ReadPresetSwitches();
+	MenuGraphicsPresetIndex = UFPSGraphicsOptions::GetPreset();
 	UpdateMenuGraphicsUI();
-
 }
-
-
 
 void UMainMenuWidget::CycleMenuResolutionScale()
 
@@ -7213,19 +6811,7 @@ void UMainMenuWidget::CycleMenuResolutionScale()
 
 
 
-	UKismetSystemLibrary::ExecuteConsoleCommand(World, FString::Printf(TEXT("r.ScreenPercentage %.0f"), MenuScreenPercentage));
-
-
-
-	if (GConfig)
-
-	{
-
-		GConfig->SetFloat(TEXT("SystemSettings"), TEXT("r.ScreenPercentage"), MenuScreenPercentage, GEngineIni);
-
-		GConfig->Flush(false, GEngineIni);
-
-	}
+	UFPSGraphicsOptions::SetRenderScale(World, MenuScreenPercentage);
 
 
 
@@ -7294,30 +6880,6 @@ FReply UMainMenuWidget::HandleMenuGraphicsPresetClicked(int32 PresetIndex)
 {
 
 	ApplyMenuGraphicsPreset(PresetIndex);
-
-	return FReply::Handled();
-
-}
-
-
-
-FReply UMainMenuWidget::HandleMenuToggleLumenClicked()
-
-{
-
-	ToggleMenuLumen();
-
-	return FReply::Handled();
-
-}
-
-
-
-FReply UMainMenuWidget::HandleMenuToggleVSMClicked()
-
-{
-
-	ToggleMenuVSM();
 
 	return FReply::Handled();
 

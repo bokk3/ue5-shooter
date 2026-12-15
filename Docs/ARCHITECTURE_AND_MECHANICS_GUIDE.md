@@ -1,5 +1,8 @@
 # Noble Fermi: Architecture & Mechanics Guide
 
+> **Historic.** Describes the PvP design and the older 21-bone operator. The Fermi numbers are still useful; the server, the body and the weapons have changed.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 ## 1. Executive Summary
 
 **Noble Fermi** is a standalone, competitive tactical first-person shooter built on **Unreal Engine 5.8** using high-performance, modular **C++20**. 
@@ -49,7 +52,7 @@ NobleFermi (Source/NobleFermi/)
 Rather than treating the character as a generic capsule collider, Noble Fermi uses an anatomically accurate model based on the standard **adult human male** (standing height 180 cm, total body mass 82.0 kg).
 
 ### 3.1. 21-Segment Skeletal Bone Tree (+ `weapon_r` Socket)
-Defined in [`FPSHumanBones.h`](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Source/NobleFermi/BodyMechanics/FPSHumanBones.h):
+Defined in [`FPSHumanBones.h`](../Source/NobleFermi/BodyMechanics/FPSHumanBones.h):
 
 | Bone Name | Anatomical Region | Height (Z) | Mass (kg) | Hit Multiplier | Armor Protection |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -363,7 +366,7 @@ Noble Fermi features a zero-dependency, hardware-accelerated tactical HUD implem
 
 ## 10. The Fermi Paradox Engine (Dive, Clone, Swap, Shatter Time)
 
-For the complete mathematical and architectural specification, see [**FERMI_PARADOX_ENGINE.md**](file:///c:/Users/Boris/Documents/antigravity/noble-fermi/Docs/FERMI_PARADOX_ENGINE.md).
+For the complete mathematical and architectural specification, see [**FERMI_PARADOX_ENGINE.md**](../Docs/FERMI_PARADOX_ENGINE.md).
 
 1. **Max Payne Omnidirectional Ballistic Dive (`UFPSCharacterMovementComponent` & `AFPSCharacter`)**:
    - Triggered via **`LeftAlt`**, **`C` + `SpaceBar`**, or **double-tap `C`** while moving in any `WASD` direction (requires $\ge 25.0$ Stamina, consumes $35.0$ Stamina).

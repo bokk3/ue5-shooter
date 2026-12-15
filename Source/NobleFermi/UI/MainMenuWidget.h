@@ -92,12 +92,6 @@ public:
 	void ApplyMenuGraphicsPreset(int32 PresetIndex);
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
-	void ToggleMenuLumen();
-
-	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
-	void ToggleMenuVSM();
-
-	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
 	void CycleMenuResolutionScale();
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Graphics")
@@ -261,16 +255,14 @@ private:
 
 	// Graphics Settings Handlers & State
 	FReply HandleMenuGraphicsPresetClicked(int32 PresetIndex);
-	FReply HandleMenuToggleLumenClicked();
-	FReply HandleMenuToggleVSMClicked();
 	FReply HandleMenuCycleResolutionClicked();
 	FReply HandleMenuCycleFpsLimitClicked();
 	void UpdateMenuGraphicsUI();
 	void ReadMenuHardwareSettings();
+	void ReadPresetSwitches();
+	void OnMenuGraphicsSwitched();
 
 	TSharedPtr<STextBlock> MenuPresetBadge;
-	TSharedPtr<STextBlock> MenuLumenLabel;
-	TSharedPtr<STextBlock> MenuVSMLabel;
 	TSharedPtr<STextBlock> MenuResolutionLabel;
 	TSharedPtr<STextBlock> MenuFrameRateLimitLabel;
 

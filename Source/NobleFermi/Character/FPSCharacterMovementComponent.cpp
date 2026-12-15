@@ -2,6 +2,7 @@
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Mission/FPSMissionSetPieces.h"
 #include "Character/FPSCharacter.h"
 
 UFPSCharacterMovementComponent::UFPSCharacterMovementComponent()
@@ -167,6 +168,24 @@ void UFPSCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 
 float UFPSCharacterMovementComponent::GetMaxSpeed() const
 {
+	return GetDrySpeed() * (UpdatedComponent ? AFPSMissionWater::WadeSpeed(GetWorld(), GetActorFeetLocation()) : 1.0f);
+}
+
+float UFPSCharacterMovementComponent::GetDrySpeed() const
+{
+	// With the Game Animation Sample driving locomotion, its Blueprint sets MaxWalkSpeed per gait every
+	// tick (walk/run/sprint/crouch). Honor that so speeds match the motion-matching data; dive and slide
+	// keep their own launch speeds.
+	if (const AFPSCharacter* FPSOwner = Cast<AFPSCharacter>(CharacterOwner))
+	{
+		if (FPSOwner->UsesSampleLocomotion()
+			&& CurrentFPSMode != EFPSMovementMode::BallisticDiving
+			&& CurrentFPSMode != EFPSMovementMode::Sliding)
+		{
+			return Super::GetMaxSpeed();
+		}
+	}
+
 	float BaseSpeed = WalkSpeed;
 	switch (CurrentFPSMode)
 	{

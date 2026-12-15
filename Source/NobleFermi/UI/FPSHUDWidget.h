@@ -137,6 +137,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "FPS HUD|State")
 	void UpdateCrosshairSpread(float SpreadDegrees);
 
+	/** Springs the crosshair open for a shot; it is back within 0.15 s. Strength 1 = 9 pixels. */
+	void KickCrosshair(float Strength);
+
 	// Blueprint-implemented event hooks for optional visual styling
 	UFUNCTION(BlueprintImplementableEvent, Category = "FPS HUD")
 	void OnShowHitmarker(EFPSHitmarkerType HitType);
@@ -197,6 +200,8 @@ public:
 	float ADSAlpha = 0.0f;
 
 	float CurrentSpreadRadius = 12.0f;
+	float CrosshairKick = 0.0f;
+	float CrosshairKickAge = 1.0f;
 	float HitmarkerTimer = 0.0f;
 	EFPSHitmarkerType CurrentHitmarker = EFPSHitmarkerType::Standard;
 
@@ -222,6 +227,9 @@ public:
 	bool bIsFermiDecoyActive = false;
 	float FermiDecoyTimeRemaining = 0.0f;
 	float FermiDecoyCooldownRemaining = 0.0f;
+	int32 LethalCount = 0;
+	int32 TacticalCount = 0;
+	float CookRemaining = -1.0f;
 	float QuantumSwapFlashAlpha = 0.0f;
 	bool bUseFirstPersonOpticADS = false;
 

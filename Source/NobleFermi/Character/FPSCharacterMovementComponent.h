@@ -32,6 +32,9 @@ public:
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual float GetMaxSpeed() const override;
 
+	/** Top speed on dry ground. */
+	float GetDrySpeed() const;
+
 	// Movement State Queries
 	UFUNCTION(BlueprintPure, Category = "FPS Movement")
 	EFPSMovementMode GetFPSMovementMode() const { return CurrentFPSMode; }

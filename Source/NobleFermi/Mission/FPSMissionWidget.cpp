@@ -1,0 +1,217 @@
+#include "Mission/FPSMissionWidget.h"
+#include "Mission/FPSMissionGameMode.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/SLeafWidget.h"
+
+// Named, not anonymous: unity builds put several HUD files in one unit.
+namespace MissionHud
+{
+	const FLinearColor White(0.92f, 0.95f, 0.96f, 1.0f);
+	const FLinearColor Amber(1.0f, 0.66f, 0.18f, 1.0f);
+	const FLinearColor Red(1.0f, 0.16f, 0.12f, 1.0f);
+	const FLinearColor Black(0.0f, 0.0f, 0.0f, 1.0f);
+
+	FLinearColor WithAlpha(FLinearColor Color, float Alpha)
+	{
+		Color.A = FMath::Clamp(Alpha, 0.0f, 1.0f);
+		return Color;
+	}
+
+	/** Fades in over In seconds, stays until Hold, fades out over Out. */
+	float Envelope(float Age, float In, float Hold, float Out)
+	{
+		return FMath::Clamp(Age / In, 0.0f, 1.0f) * (1.0f - FMath::Clamp((Age - Hold) / Out, 0.0f, 1.0f));
+	}
+
+	FString ClockText(float Seconds)
+	{
+		const int32 Total = FMath::CeilToInt(Seconds);
+		return FString::Printf(TEXT("%02d:%02d"), Total / 60, Total % 60);
+	}
+}
+
+class SFPSMissionOverlay : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SFPSMissionOverlay) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs, UFPSMissionWidget* InOwner)
+	{
+		Owner = InOwner;
+		SetVisibility(EVisibility::HitTestInvisible);
+	}
+
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(1280.0, 720.0); }
+
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect, FSlateWindowElementList& Out,
+		int32 LayerId, const FWidgetStyle& WidgetStyle, bool bParentEnabled) const override
+	{
+		using namespace MissionHud;
+		const UFPSMissionWidget* Widget = Owner.Get();
+		const APlayerController* PC = Widget ? Widget->GetOwningPlayer() : nullptr;
+		const AFPSMissionGameMode* Mode = Widget && Widget->GetWorld() ? Widget->GetWorld()->GetAuthGameMode<AFPSMissionGameMode>() : nullptr;
+		if (!PC || !Mode)
+		{
+			return LayerId;
+		}
+		const FFPSMissionView& View = Mode->GetView();
+		const FVector2f Size = FVector2f(Geometry.GetLocalSize());
+		// Everything is laid out for a 720-pixel-high screen and scaled from there.
+		const float S = FMath::Max(0.6f, Size.Y / 720.0f);
+		const float CenterX = Size.X * 0.5f;
+
+		auto Box = [&](float X, float Y, float W, float H, const FLinearColor& Color, int32 Layer)
+		{
+			FSlateDrawElement::MakeBox(Out, LayerId + Layer, Geometry.ToPaintGeometry(FVector2f(W, H), FSlateLayoutTransform(FVector2f(X, Y))),
+				FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, Color);
+		};
+		auto Font = [S](const ANSICHAR* Style, float Points) { return FCoreStyle::GetDefaultFontStyle(Style, FMath::Max(6, FMath::RoundToInt(Points * S))); };
+		const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+		// Align: 0 = left edge at X, 0.5 = centred on X, 1 = right edge at X.
+		auto Text = [&](const FString& Words, float X, float Y, const FSlateFontInfo& Info, const FLinearColor& Color, float Align, int32 Layer)
+		{
+			const FVector2f Extent = FVector2f(Measure->Measure(Words, Info));
+			const FVector2f At(X - Extent.X * Align, Y);
+			FSlateDrawElement::MakeText(Out, LayerId + Layer, Geometry.ToPaintGeometry(Extent, FSlateLayoutTransform(At + FVector2f(1.0f, 1.0f) * S)),
+				Words, Info, ESlateDrawEffect::None, WithAlpha(Black, Color.A * 0.8f));
+			FSlateDrawElement::MakeText(Out, LayerId + Layer + 1, Geometry.ToPaintGeometry(Extent, FSlateLayoutTransform(At)),
+				Words, Info, ESlateDrawEffect::None, Color);
+			return Extent;
+		};
+		auto Lines = [&](const TArray<FVector2f>& Points, const FLinearColor& Color, float Width, int32 Layer)
+		{
+			FSlateDrawElement::MakeLines(Out, LayerId + Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color, true, Width);
+		};
+
+		const bool bPlaying = !View.bWon && !View.bPlayerDead;
+
+		// Objective, top right.
+		if (bPlaying && !View.Objective.IsEmpty())
+		{
+			const float Alpha = FMath::Clamp(View.ObjectiveAge / 0.6f, 0.0f, 1.0f);
+			const float Right = Size.X - 26.0f * S;
+			const float Fresh = 1.0f - FMath::Clamp((View.ObjectiveAge - 4.0f) / 1.5f, 0.0f, 1.0f);
+			const FVector2f Extent = Text(View.Objective, Right, 36.0f * S, Font("Bold", 11), FMath::Lerp(WithAlpha(White, Alpha), WithAlpha(Amber, Alpha), Fresh), 1.0f, 2);
+			Text(TEXT("OBJECTIVE"), Right, 20.0f * S, Font("Bold", 7), WithAlpha(Amber, Alpha * 0.9f), 1.0f, 2);
+			Box(Right - Extent.X, 56.0f * S, Extent.X, 1.5f * S, WithAlpha(Amber, Alpha * (0.35f + 0.5f * Fresh)), 1);
+		}
+
+		// Marker in the world.
+		if (bPlaying && View.bHasMarker && PC->PlayerCameraManager)
+		{
+			FVector2D Screen;
+			const FVector ToMarker = View.Marker - PC->PlayerCameraManager->GetCameraLocation();
+			const bool bAhead = FVector::DotProduct(ToMarker, PC->PlayerCameraManager->GetCameraRotation().Vector()) > 0.0f;
+			if (bAhead && UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, View.Marker, Screen, true))
+			{
+				const float Margin = 60.0f * S;
+				const FVector2f P(FMath::Clamp((float)Screen.X, Margin, Size.X - Margin), FMath::Clamp((float)Screen.Y, Margin, Size.Y - Margin));
+				const float R = 7.0f * S;
+				Lines({ P + FVector2f(0, -R), P + FVector2f(R, 0), P + FVector2f(0, R), P + FVector2f(-R, 0), P + FVector2f(0, -R) }, WithAlpha(Amber, 0.95f), 2.0f * S, 2);
+				Text(FString::Printf(TEXT("%.0f m"), ToMarker.Size() / 100.0f), P.X, P.Y + 10.0f * S, Font("Bold", 8), WithAlpha(White, 0.85f), 0.5f, 2);
+			}
+		}
+
+		// Detection, under the compass.
+		if (bPlaying && (View.Detection > 0.02f || View.bInFight))
+		{
+			const float W = 150.0f * S;
+			const float Y = 92.0f * S;
+			const FLinearColor Color = View.bInFight ? Red : FMath::Lerp(White, Amber, View.Detection);
+			Box(CenterX - W * 0.5f, Y, W, 4.0f * S, WithAlpha(Black, 0.5f), 1);
+			Box(CenterX - W * 0.5f * View.Detection, Y, W * View.Detection, 4.0f * S, WithAlpha(Color, 0.95f), 2);
+			Text(View.bInFight ? TEXT("COMPROMISED") : TEXT("BEING SEEN"), CenterX, Y + 7.0f * S, Font("Bold", 7), WithAlpha(Color, 0.9f), 0.5f, 2);
+		}
+
+		// Goal in reach: prompt with a progress bar.
+		if (bPlaying && View.GoalProgress >= 0.0f)
+		{
+			const float W = 240.0f * S;
+			const float Y = Size.Y * 0.68f;
+			Text(FString::Printf(TEXT("[E]  %s"), *View.GoalPrompt), CenterX, Y, Font("Bold", 12), White, 0.5f, 2);
+			Box(CenterX - W * 0.5f, Y + 24.0f * S, W, 5.0f * S, WithAlpha(Black, 0.6f), 1);
+			Box(CenterX - W * 0.5f, Y + 24.0f * S, W * View.GoalProgress, 5.0f * S, Amber, 2);
+		}
+		else if (bPlaying && !View.UsePrompt.IsEmpty())
+		{
+			Text(View.UsePrompt, CenterX, Size.Y * 0.68f, Font("Bold", 11), WithAlpha(White, 0.9f), 0.5f, 2);
+		}
+		if (bPlaying && View.HoldRemaining >= 0.0f)
+		{
+			Text(View.bHoldPaused ? View.StayText : View.GoalPrompt, CenterX, 122.0f * S, Font("Bold", 10), View.bHoldPaused ? Red : White, 0.5f, 2);
+			Text(ClockText(View.HoldRemaining), CenterX, 136.0f * S, Font("Bold", 24), View.bHoldPaused ? Red : Amber, 0.5f, 2);
+		}
+
+		// Area name when entering a zone.
+		const float AreaAlpha = bPlaying ? Envelope(View.AreaAge - 0.8f, 0.8f, 4.0f, 1.2f) : 0.0f;
+		if (AreaAlpha > 0.0f && View.MissionAge > 6.0f)
+		{
+			Text(View.AreaName, CenterX, Size.Y * 0.24f, Font("Light", 30), WithAlpha(White, AreaAlpha), 0.5f, 2);
+			Box(CenterX - 60.0f * S, Size.Y * 0.24f + 48.0f * S, 120.0f * S, 2.0f * S, WithAlpha(Amber, AreaAlpha), 2);
+		}
+		const float ToastAlpha = Envelope(View.ToastAge, 0.2f, 2.0f, 0.6f);
+		if (ToastAlpha > 0.0f && !View.bWon)
+		{
+			Text(View.Toast, CenterX, Size.Y * 0.78f, Font("Bold", 10), WithAlpha(Amber, ToastAlpha), 0.5f, 2);
+		}
+
+		// Opening: title on black, then the controls the menu doesn't explain.
+		const float Opening = 1.0f - FMath::Clamp((View.MissionAge - 4.5f) / 2.5f, 0.0f, 1.0f);
+		if (Opening > 0.0f)
+		{
+			Box(0.0f, 0.0f, Size.X, Size.Y, WithAlpha(Black, Opening), 4);
+			const float TitleAlpha = Envelope(View.MissionAge - 0.6f, 1.0f, 4.0f, 1.4f);
+			Text(View.Title, CenterX, Size.Y * 0.40f, Font("Light", 44), WithAlpha(White, TitleAlpha), 0.5f, 5);
+			Text(View.Subtitle, CenterX, Size.Y * 0.40f + 74.0f * S, Font("Regular", 11), WithAlpha(Amber, TitleAlpha), 0.5f, 5);
+		}
+		const float HintAlpha = bPlaying ? Envelope(View.MissionAge - 8.0f, 1.0f, 10.0f, 1.5f) : 0.0f;
+		if (HintAlpha > 0.0f)
+		{
+			Text(TEXT("[N] NIGHT VISION     [F] FLASHLIGHT     HOLD [G] FRAG     HOLD [T] FLASHBANG     CROUCH TO STAY UNSEEN"), CenterX, Size.Y * 0.84f, Font("Bold", 9), WithAlpha(White, HintAlpha * 0.9f), 0.5f, 2);
+		}
+
+		if (View.bPlayerDead)
+		{
+			Box(0.0f, 0.0f, Size.X, Size.Y, FLinearColor(0.05f, 0.0f, 0.0f, 0.55f), 4);
+			Text(TEXT("OPERATOR DOWN"), CenterX, Size.Y * 0.42f, Font("Light", 38), WithAlpha(Red, 0.95f), 0.5f, 5);
+			Text(TEXT("RETURNING TO LAST CHECKPOINT"), CenterX, Size.Y * 0.42f + 62.0f * S, Font("Regular", 10), WithAlpha(White, 0.8f), 0.5f, 5);
+		}
+		if (View.bWon)
+		{
+			const float Alpha = FMath::Clamp(View.WonAge / 2.0f, 0.0f, 1.0f);
+			Box(0.0f, 0.0f, Size.X, Size.Y, WithAlpha(Black, Alpha * 0.62f), 4);
+			const float Y = Size.Y * 0.30f;
+			Text(TEXT("EXTRACTED"), CenterX, Y, Font("Light", 46), WithAlpha(White, Alpha), 0.5f, 5);
+			Box(CenterX - 80.0f * S, Y + 74.0f * S, 160.0f * S, 2.0f * S, WithAlpha(Amber, Alpha), 5);
+			const float Late = FMath::Clamp((View.WonAge - 1.5f) / 1.0f, 0.0f, 1.0f);
+			Text(FString::Printf(TEXT("TIME  %s        GUARDS DOWN  %d        DEATHS  %d"), *ClockText(View.ElapsedSeconds), View.Kills, View.Deaths),
+				CenterX, Y + 96.0f * S, Font("Bold", 13), WithAlpha(White, Late), 0.5f, 5);
+			Text(TEXT("[ENTER] PLAY AGAIN        [BACKSPACE] MAIN MENU"), CenterX, Y + 150.0f * S, Font("Bold", 10), WithAlpha(Amber, Late), 0.5f, 5);
+		}
+		return LayerId + 7;
+	}
+
+private:
+	TWeakObjectPtr<UFPSMissionWidget> Owner;
+};
+
+TSharedRef<SWidget> UFPSMissionWidget::RebuildWidget()
+{
+	SetVisibility(ESlateVisibility::HitTestInvisible);
+	Overlay = SNew(SFPSMissionOverlay, this);
+	return Overlay.ToSharedRef();
+}
+
+void UFPSMissionWidget::ReleaseSlateResources(bool bReleaseChildren)
+{
+	Super::ReleaseSlateResources(bReleaseChildren);
+	Overlay.Reset();
+}

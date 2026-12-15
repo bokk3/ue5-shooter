@@ -1,6 +1,7 @@
 #include "UI/FPSPauseMenuWidget.h"
 #include "UI/SettingsMenuWidget.h"
 #include "Kismet/GameplayStatics.h"
+#include "Mission/FPSMissionTravel.h"
 
 UFPSPauseMenuWidget::UFPSPauseMenuWidget()
 {
@@ -37,5 +38,10 @@ void UFPSPauseMenuWidget::OpenSettings()
 void UFPSPauseMenuWidget::LeaveMatchToMainMenu()
 {
 	UGameplayStatics::SetGamePaused(this, false);
+	if (FPSMissionTravel::IsInMission(this))
+	{
+		FPSMissionTravel::OpenMenu(this);
+		return;
+	}
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/MenuMap")));
 }

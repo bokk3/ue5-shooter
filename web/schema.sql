@@ -29,3 +29,10 @@ CREATE TABLE IF NOT EXISTS profiles (
 );
 
 CREATE INDEX IF NOT EXISTS idx_profiles_updated_at ON profiles(updated_at);
+
+-- Fixed-window rate limits for auth/sync endpoints (also created lazily by functions/api/utils.js)
+CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    reset_at INTEGER NOT NULL
+);

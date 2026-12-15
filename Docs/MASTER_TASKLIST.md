@@ -1,5 +1,8 @@
 # NOBLE FERMI // MASTER ENGINEERING TASKLIST & ROADMAP
 
+> **Historic.** A log of the first development phase (until November 2026). Ticked items describe the older operator and the PvP plan, and some of them, such as the 128-tick server, were never really built.
+> The current plan is [ROADMAP_SINGLE_PLAYER.md](ROADMAP_SINGLE_PLAYER.md), the current state of the code is in [AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md](AGENT_STARTER_PROMPT_AND_PROJECT_STATE.md).
+
 > **Project Codename**: Noble Fermi  
 > **Engine Target**: Unreal Engine 5.8 (Win64 Standalone & Linux Headless VPS Dedicated Server)  
 > **Tickrate Architecture**: 128 Hz Authoritative Networking with Client-Side Prediction & Rewind  

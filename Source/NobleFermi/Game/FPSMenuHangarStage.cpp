@@ -4,6 +4,7 @@
 // =========================================================================================
 
 #include "Game/FPSMenuHangarStage.h"
+#include "Settings/FPSGraphicsOptions.h"
 #include "Character/FPSCharacterPreviewActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -1364,13 +1365,7 @@ void AFPSMenuHangarStage::BeginPlay()
 		HangarSkyLight->RecaptureSky();
 	}
 
-	// Detect initial Scalability Tier from GEngineIni (Laptop FPS vs. Ultra GI)
-	int32 SavedLumenMethod = 0;
-	if (GConfig)
-	{
-		GConfig->GetInt(TEXT("SystemSettings"), TEXT("r.DynamicGlobalIlluminationMethod"), SavedLumenMethod, GEngineIni);
-	}
-	ApplyScalabilityTier(SavedLumenMethod > 0);
+	ApplyScalabilityTier(UFPSGraphicsOptions::IsWanted(EFPSGraphicsOption::Lumen));
 }
 
 void AFPSMenuHangarStage::ConfigurePreviewActorAndCamera(AFPSCharacterPreviewActor* InPreviewActor)

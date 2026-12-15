@@ -36,7 +36,7 @@ public class NobleFermi : ModuleRules
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
-			"AudioMixer"
+			"AudioMixer", "RenderCore", "RHI"
 		});
 
 		if (Target.bBuildEditor)

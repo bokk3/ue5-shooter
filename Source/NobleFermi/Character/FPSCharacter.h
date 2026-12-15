@@ -9,6 +9,7 @@ class UCameraComponent;
 class USpringArmComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+class UStaticMesh;
 class UProceduralMeshComponent;
 class UFPSCharacterMovementComponent;
 class UFPSHealthComponent;
@@ -18,6 +19,14 @@ class UFPSPawnExtensionComponent;
 class UFPSHeroComponent;
 class UFPSEquipmentManagerComponent;
 class UFPSCameraComponent;
+
+/** Clothing on the operator body, painted by a material per body zone (Scripts/Mission/create_operator_outfit.py). */
+UENUM(BlueprintType)
+enum class EFPSOperatorOutfit : uint8
+{
+	Combat,  // combat shirt, trousers, gloves, balaclava; follows SetOperatorCamo
+	Militia  // mission guards: dark jacket, jeans, bandana
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCharacterCombatAccoladeSignature, const FString&, AccoladeName, int32, GoldReward);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBountyEventSignature, FName, EventTag, int32, Count);
@@ -66,6 +75,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Effects")
 	TObjectPtr<class UFPSBreathVaporComponent> BreathVaporComponent;
 
+	/** Generated gear (helmets, carriers, pads...) pinned to bones; replicated. See UFPSWearableComponent. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
+	TObjectPtr<class UFPSWearableComponent> WearableComponent;
+
 	/** 3rd-Person Level IV Ceramic Plate Carrier Procedural Mesh attached to spine_03 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
 	TObjectPtr<UProceduralMeshComponent> PlateCarrierProcMesh;
@@ -76,6 +89,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Gear")
 	void BuildProceduralTacticalGear();
+
+	/** Retires legacy rig pieces (spring-arm camera, proc gear) when the sample Blueprint drives locomotion. */
+	void SetupSampleLocomotionRig();
 
 	/** 3rd-Person Level IV Ceramic Plate Carrier attached to spine_03 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
@@ -234,7 +250,7 @@ public:
 	FVector ADSShoulderOffset = FVector(0.0f, 30.0f, 14.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FPS Character|Camera")
-	float DefaultFOV = 80.0f;
+	float DefaultFOV = 88.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FPS Character|Camera")
 	float ADSFOV = 68.0f;
@@ -284,6 +300,70 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FPS Character|State")
 	bool IsDead() const { return bIsDead; }
 
+	/**
+	 * When true, a Blueprint child built on the Game Animation Sample's character owns locomotion:
+	 * its mesh/AnimBP (motion matching), movement input, gait speeds, crouch and camera. This C++ class
+	 * keeps combat (weapons, health, netcode, Fermi abilities) and stops forcing the legacy SK_BaseMale
+	 * rig, hand-posed UFPSAnimInstance, spring-arm camera and legacy movement bindings.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FPS Character|Animation")
+	bool bUseSampleLocomotion = false;
+
+	/** Over-the-shoulder camera used with sample locomotion (fixed, no lag). */
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Animation", meta = (EditCondition = "bUseSampleLocomotion"))
+	float SampleCameraArmLength = 240.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Animation", meta = (EditCondition = "bUseSampleLocomotion"))
+	FVector SampleCameraSocketOffset = FVector(0.0f, 55.0f, 70.0f);
+
+	/** The same while aiming. */
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Camera")
+	float SampleADSArmLength = 135.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Camera")
+	FVector SampleADSSocketOffset = FVector(0.0f, 47.0f, 42.0f);
+
+	/**
+	 * With sample locomotion the weapon is attached rigidly to hand_r, so the Lyra animations alone place it.
+	 * These are the weapon grip (receiver pistol grip, X forward, Z up) relative to hand_r. Location comes
+	 * from Lyra's hold poses (Scripts/ThirdPartyContent/measure_weapon_grip.py); rotation from the running
+	 * game, since the aim offset and spine blend change the pose: launch with -NFGripLog and use the
+	 * logged "suggested ...GripInHand rotation" with the aim level.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Animation", meta = (EditCondition = "bUseSampleLocomotion"))
+	FTransform OperatorRifleGripInHand = FTransform(FRotator(10.4f, -170.0f, -15.6f), FVector(-5.654f, 0.039f, 0.418f));
+
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Animation", meta = (EditCondition = "bUseSampleLocomotion"))
+	FTransform OperatorPistolGripInHand = FTransform(FRotator(-8.34f, 174.826f, -14.722f), FVector(-5.705f, -0.04f, 0.203f));
+
+	float LastGripLogTime = -100.0f;
+
+	/** Helmet the operator wears (sample locomotion), on the head bone. Imported by Scripts/import_operator_helmet.py. */
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Gear", meta = (EditCondition = "bUseSampleLocomotion"))
+	TSoftObjectPtr<UStaticMesh> OperatorHelmetMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(
+		TEXT("/Game/NobleFermi/Characters/Gear/Helmet/combat_helmet_camo/StaticMeshes/SM_CombatHelmet.SM_CombatHelmet")));
+
+	/**
+	 * Helmet placement relative to the head bone, in a frame that is upright and faces the character's
+	 * forward in the reference pose (X forward, Y right, Z up, cm), so the numbers read like "2 cm forward,
+	 * 9 cm up". Rotation corrects the model's own axes. Tune live with
+	 * -NFHelmet=Forward,Right,Up,Yaw,Pitch,Roll[,Scale] and copy the values here.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Gear", meta = (EditCondition = "bUseSampleLocomotion"))
+	FTransform OperatorHelmetOnHead = FTransform(FRotator::ZeroRotator, FVector(2.0f, 0.0f, 9.0f));
+
+	/** Puts OperatorHelmetMesh on the head (BallisticHelmetMesh, so the headshot helmet pop still works). */
+	void AttachOperatorHelmet();
+
+	/** Leaves FollowCamera as the only active camera (the sample Blueprint brings its own). */
+	void KeepOnlyOperatorCameraActive();
+
+	/** Attaches the active weapon to hand_r at the measured grip (sample locomotion only). */
+	void AttachWeaponToOperatorHand(class AFPSWeaponBase* Weapon);
+
+	UFUNCTION(BlueprintPure, Category = "FPS Character|Animation")
+	bool UsesSampleLocomotion() const { return bUseSampleLocomotion; }
+
 	UFUNCTION(BlueprintPure, Category = "FPS Character|Fermi Engine")
 	bool IsFermiDecoyActive() const;
 
@@ -305,6 +385,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Actions")
 	void ThrowTactical();
+
+	/** The flashbang: hold to aim, let go to throw. */
+	void StartFlashbang();
+	void ReleaseFlashbang();
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Actions")
 	void StartFire();
@@ -438,6 +522,33 @@ public:
 	UFUNCTION(NetMulticast, Unreliable, BlueprintCallable, Category = "FPS Character|Trauma")
 	void MulticastPopBallisticHelmet(FVector ShotDirection);
 
+	// --- Server-authoritative weapon RPCs ---------------------------------------------------
+	// Weapons are local (non-replicated) actors on every machine, so the character carries the RPCs.
+
+	/** Owning client -> server: resolve a shot the client already predicted locally. */
+	UFUNCTION(Server, Reliable)
+	void ServerFireShot(FVector_NetQuantize10 TraceOrigin, FVector_NetQuantizeNormal ShotDirection);
+
+	/** Server -> other clients: play tracer and sound for a shot the server resolved. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastFireCosmetic(FVector_NetQuantize10 MuzzleLocation, FVector_NetQuantize10 ImpactPoint);
+
+	/** Owning client -> server: start reloading the active weapon. */
+	UFUNCTION(Server, Reliable)
+	void ServerReloadWeapon();
+
+	/** Owning client -> server: keep the server's active weapon slot in sync with the client. */
+	UFUNCTION(Server, Reliable)
+	void ServerEquipWeaponSlot(int32 SlotIndex);
+
+	void SyncActiveWeaponSlotToServer();
+
+	/** Swap the active weapon's archetype (weapon wheel). Applies locally and on the server so damage, fire rate and spread match. */
+	void SelectWeaponArchetype(class UFPSWeaponDataAsset* WeaponData);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSelectWeaponArchetype(class UFPSWeaponDataAsset* WeaponData);
+
 	// Responsive Tactical Bot AI & Acoustic Decoy-Bait API
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Tactical Bot")
 	void InitializeAsTacticalBot(int32 InBotIndex, const FString& InCallsign, EFPSPlayerTeam InTeam);
@@ -457,6 +568,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FPS Character|Tactical Bot")
 	FRotator GetBotAimRotation() const { return BotAimRotation; }
 
+	/** Hands the bot over to another brain (UFPSGuardBrainComponent); the built-in lane AI stops. */
+	void SetExternalBotBrain(bool bExternal) { bHasExternalBotBrain = bExternal; }
+
+	/** Points the bot's eyes and weapon, and turns its body with them. */
+	void SetBotAimRotation(const FRotator& NewAim);
+
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Tactical Bot")
 	void NotifyBaitedByDecoy(class AFPSFermiDecoyActor* InDecoy, float BaitDuration = 2.5f);
 
@@ -469,11 +586,30 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Settings")
 	void SetFieldOfView(float NewFOV);
 
+	/** For a level that fixes its own exposure: the camera stops overriding it. */
+	void UseLevelExposure();
+
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Customization")
 	void SetOperatorCamo(uint8 CamoIndex);
 
+	/** Puts clothes on the mannequin body (sample locomotion only). Keeps the plain body if the materials aren't imported. */
+	UFUNCTION(BlueprintCallable, Category = "FPS Character|Customization")
+	void WearOutfit(EFPSOperatorOutfit NewOutfit);
+
 	UFUNCTION(BlueprintCallable, Category = "FPS Character|Combat")
 	void RedeployOperator();
+
+	/** Blinded by a flashbang for this long (server). A second one only counts if it lasts longer than what is left. */
+	void Flash(float Seconds);
+
+	/** 0..1: how much of the view is white. */
+	float GetFlashAmount() const;
+
+	/** Still too blind to fight; bots stop shooting and looking. */
+	bool IsFlashed() const { return FlashLeft > FlashTotal * 0.3f; }
+
+	/** The last damage came from a blast, not a bullet. */
+	bool WasHitByBlast() const { return bHitByBlast; }
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -501,6 +637,18 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<class AFPSFermiDecoyActor> ActiveFermiDecoy;
+
+	UFUNCTION(Client, Reliable)
+	void ClientFlash(float Seconds);
+
+	void UpdateFlash(float DeltaTime);
+
+	UPROPERTY()
+	TObjectPtr<class USoundBase> EarRingSound;
+
+	float FlashLeft = 0.0f;
+	float FlashTotal = 1.0f;
+	bool bHitByBlast = false;
 
 	// Tactical Camera, Dive Posture, Gear Physics & Bot AI Updates
 	void UpdateThirdPersonCamera(float DeltaTime);
@@ -543,6 +691,7 @@ private:
 
 	// Tactical Bot AI State
 	bool bIsTacticalBot = false;
+	bool bHasExternalBotBrain = false;
 	int32 BotLaneIndex = 0;
 	int32 BotWaypointIndex = 0;
 	FString BotCallsign = TEXT("BRAVO-OP");
@@ -562,6 +711,9 @@ private:
 	FRotator LastControlRotation;
 	FRotator CurrentWeaponSwayRot;
 	bool bIsDead = false;
+
+	EFPSOperatorOutfit Outfit = EFPSOperatorOutfit::Combat;
+	uint8 LastCamoIndex = 0;
 
 	float FootstepDistanceTraveled = 0.0f;
 	int32 FootstepAlternator = 0;
