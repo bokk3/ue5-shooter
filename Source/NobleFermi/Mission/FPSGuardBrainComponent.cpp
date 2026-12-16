@@ -106,7 +106,7 @@ void UFPSGuardBrainComponent::HandlePing(const FFPSRadarPing& Ping)
 	{
 		Alert(Ping.WorldLocation, Distance < GunshotFight);
 	}
-	else if (!Ping.bIsGunfire && Distance < FootstepHearing && State == EFPSGuardState::Patrol && !Source->IsCrouched())
+	else if (!Ping.bIsGunfire && Distance < FootstepHearing && State == EFPSGuardState::Patrol && (!Source->IsCrouched() || Source->IsSliding()))
 	{
 		Alert(Ping.WorldLocation, false);  // footsteps right behind the guard
 	}

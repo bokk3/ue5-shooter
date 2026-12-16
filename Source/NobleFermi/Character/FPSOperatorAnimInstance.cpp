@@ -19,6 +19,28 @@ namespace
 			FString::Printf(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Lyra/%s.%s"), SubPath, *Name)));
 	}
 
+	/** The Game Animation Sample's own slides. */
+	TSoftObjectPtr<UAnimSequenceBase> SlideAnim(const TCHAR* Name)
+	{
+		return TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
+			FString::Printf(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_%s.M_Relaxed_Slide_FootOut_%s"), Name, Name)));
+	}
+
+	/** The set for the side a hit came from. WorldHitDirection points from attacker to victim. */
+	const TArray<TSoftObjectPtr<UAnimSequenceBase>>& PickSide(const AActor& Victim, const FVector& WorldHitDirection,
+		const TArray<TSoftObjectPtr<UAnimSequenceBase>>& Front, const TArray<TSoftObjectPtr<UAnimSequenceBase>>& Back,
+		const TArray<TSoftObjectPtr<UAnimSequenceBase>>& Left, const TArray<TSoftObjectPtr<UAnimSequenceBase>>& Right)
+	{
+		const FVector From = -WorldHitDirection.GetSafeNormal2D();
+		const float ToFront = FVector::DotProduct(From, Victim.GetActorForwardVector());
+		const float ToRight = FVector::DotProduct(From, Victim.GetActorRightVector());
+		if (FMath::Abs(ToFront) >= FMath::Abs(ToRight))
+		{
+			return ToFront >= 0.0f ? Front : Back;
+		}
+		return ToRight >= 0.0f ? Right : Left;
+	}
+
 	/** Lyra has fire/reload/melee for every family, equip for rifle and pistol, grenade toss for rifle only. */
 	FFPSOperatorWeaponAnims MakeWeaponAnims(const FString& Family, bool bHasEquip)
 	{
@@ -54,6 +76,15 @@ UFPSOperatorAnimInstance::UFPSOperatorAnimInstance()
 	HitReactsBack = { LyraAnim(TEXT("Actions/MM_HitReact_Back_Lgt_01")), LyraAnim(TEXT("Actions/MM_HitReact_Back_Med_01")) };
 	HitReactsLeft = { LyraAnim(TEXT("Actions/MM_HitReact_Left_Lgt_01")), LyraAnim(TEXT("Actions/MM_HitReact_Left_Med_01")) };
 	HitReactsRight = { LyraAnim(TEXT("Actions/MM_HitReact_Right_Lgt_01")), LyraAnim(TEXT("Actions/MM_HitReact_Right_Med_01")) };
+
+	DeathsFront = { LyraAnim(TEXT("Actions/MM_Death_Front_01")), LyraAnim(TEXT("Actions/MM_Death_Front_02")), LyraAnim(TEXT("Actions/MM_Death_Front_03")) };
+	DeathsBack = { LyraAnim(TEXT("Actions/MM_Death_Back_01")) };
+	DeathsLeft = { LyraAnim(TEXT("Actions/MM_Death_Left_01")) };
+	DeathsRight = { LyraAnim(TEXT("Actions/MM_Death_Right_01")) };
+
+	// The order of EFPSSlideAnim.
+	SlideAnims = { SlideAnim(TEXT("Into_Sprint_Lfoot")), SlideAnim(TEXT("Into_Sprint_Rfoot")), SlideAnim(TEXT("Loop")),
+		SlideAnim(TEXT("Out_Moving_Run")), SlideAnim(TEXT("Out_Moving_Crouch")) };
 }
 
 UFPSOperatorAnimInstance* UFPSOperatorAnimInstance::Get(const ACharacter* Character)
@@ -79,7 +110,8 @@ void UFPSOperatorAnimInstance::NativeInitializeAnimation()
 			LoadInto(*Soft, LoadedAnims);
 		}
 	}
-	for (const TArray<TSoftObjectPtr<UAnimSequenceBase>>* Set : { &HitReactsFront, &HitReactsBack, &HitReactsLeft, &HitReactsRight })
+	for (const TArray<TSoftObjectPtr<UAnimSequenceBase>>* Set : { &HitReactsFront, &HitReactsBack, &HitReactsLeft, &HitReactsRight,
+		&DeathsFront, &DeathsBack, &DeathsLeft, &DeathsRight, &SlideAnims })
 	{
 		for (const TSoftObjectPtr<UAnimSequenceBase>& Soft : *Set)
 		{
@@ -100,10 +132,12 @@ void UFPSOperatorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	// Remote players' pitch arrives through RemoteViewPitch inside GetBaseAimRotation.
 	const FRotator Delta = (Character->GetBaseAimRotation() - Character->GetActorRotation()).GetNormalized();
-	AimPitch = FMath::Clamp(Delta.Pitch, -MaxAimAngle, MaxAimAngle);
-	AimYaw = FMath::Clamp(Delta.Yaw, -MaxAimAngle, MaxAimAngle);
-
 	const AFPSWeaponBase* Weapon = Character->GetCurrentWeapon();
+	// A shot throws the shoulders back and the arms up along with the gun. Only for the eyes: shots leave from the camera.
+	const FRotator Kick = Weapon ? Weapon->GetRecoilOffsetRot() * 0.6f : FRotator::ZeroRotator;
+	AimPitch = FMath::Clamp(Delta.Pitch + Kick.Pitch, -MaxAimAngle, MaxAimAngle);
+	AimYaw = FMath::Clamp(Delta.Yaw + Kick.Yaw, -MaxAimAngle, MaxAimAngle);
+
 	const UFPSWeaponDataAsset* Data = Weapon ? Weapon->WeaponDataAsset.Get() : nullptr;
 	bUsePistolPose = Data && Data->Archetype == EFPSWeaponArchetype::Pistol;
 
@@ -127,6 +161,10 @@ void UFPSOperatorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	const bool bHandFree = GetWorld() && GetWorld()->GetTimeSeconds() >= LeftHandBusyUntil;
 	const float IKTarget = (bArmed && !bUsePistolPose && bHandFree && WeaponLayerAlpha > 0.99f) ? 1.0f : 0.0f;
 	LeftHandIKAlpha = FMath::FInterpConstantTo(LeftHandIKAlpha, IKTarget, DeltaSeconds, LeftHandIKBlendSpeed);
+	if (Character->IsDead())
+	{
+		LeftHandIKAlpha = 0.0f; // at once, or the hand follows the falling gun
+	}
 	if (Weapon)
 	{
 		LeftHandIKLocation = Weapon->GetForegripWorldLocation() + Weapon->GetActorQuat().RotateVector(LeftWristFromForegrip);
@@ -139,7 +177,7 @@ bool UFPSOperatorAnimInstance::IsForeignMontagePlaying() const
 	for (const FAnimMontageInstance* Instance : MontageInstances)
 	{
 		const UAnimMontage* Montage = Instance ? Instance->Montage.Get() : nullptr;
-		if (Montage && Instance->IsActive() && !Montage->IsValidSlot(UpperBodySlot) && !Montage->IsValidSlot(FullBodySlot))
+		if (Montage && Montage != SlideMontage.Get() && Instance->IsActive() && !Montage->IsValidSlot(UpperBodySlot) && !Montage->IsValidSlot(FullBodySlot))
 		{
 			return true;
 		}
@@ -181,7 +219,7 @@ void UFPSOperatorAnimInstance::PlayWeaponAction(EFPSOperatorAction Action, float
 	const float Length = Anim->GetPlayLength();
 	const float Rate = (DurationSeconds > 0.05f && Length > 0.05f) ? Length / DurationSeconds : 1.0f;
 	const float BlendIn = Action == EFPSOperatorAction::Fire ? 0.03f : 0.15f;
-	PlaySlotAnimationAsDynamicMontage(Anim, UpperBodySlot, BlendIn, 0.2f, Rate);
+	PlayInSlot(Anim, UpperBodySlot, BlendIn, 0.2f, Rate);
 	if (Action != EFPSOperatorAction::Fire)
 	{
 		UE_LOG(LogTemp, Log, TEXT("[OperatorAnim] %s plays %s in %s at rate %.2f"),
@@ -200,13 +238,8 @@ void UFPSOperatorAnimInstance::PlayHitReact(const FVector& WorldHitDirection, fl
 	{
 		return;
 	}
-	// The hit travels along WorldHitDirection, so it came from the opposite side.
-	const FVector From = -WorldHitDirection.GetSafeNormal2D();
-	const float Forward = FVector::DotProduct(From, Character->GetActorForwardVector());
-	const float Right = FVector::DotProduct(From, Character->GetActorRightVector());
 	const TArray<TSoftObjectPtr<UAnimSequenceBase>>& Set =
-		FMath::Abs(Forward) >= FMath::Abs(Right) ? (Forward >= 0.0f ? HitReactsFront : HitReactsBack)
-		                                         : (Right >= 0.0f ? HitReactsRight : HitReactsLeft);
+		PickSide(*Character, WorldHitDirection, HitReactsFront, HitReactsBack, HitReactsLeft, HitReactsRight);
 	if (Set.IsEmpty())
 	{
 		return;
@@ -216,6 +249,80 @@ void UFPSOperatorAnimInstance::PlayHitReact(const FVector& WorldHitDirection, fl
 	const int32 Index = Damage >= 35.0f ? FMath::RandRange(Set.Num() - Half, Set.Num() - 1) : FMath::RandRange(0, Half - 1);
 	if (UAnimSequenceBase* Anim = Set[Index].Get())
 	{
-		PlaySlotAnimationAsDynamicMontage(Anim, FullBodySlot, 0.05f, 0.25f, 1.0f);
+		PlayInSlot(Anim, FullBodySlot, 0.05f, 0.25f);
+	}
+}
+
+UAnimMontage* UFPSOperatorAnimInstance::PlayInSlot(UAnimSequenceBase* Anim, FName Slot, float BlendIn, float BlendOut, float Rate, int32 Loops, bool bHoldEnd)
+{
+	TArray<const UAnimMontage*, TInlineAllocator<4>> Replaced;
+	for (const FAnimMontageInstance* Instance : MontageInstances)
+	{
+		const UAnimMontage* Old = Instance && Instance->IsActive() ? Instance->Montage.Get() : nullptr;
+		if (Old && Old->IsValidSlot(Slot))
+		{
+			Replaced.AddUnique(Old);
+		}
+	}
+	for (const UAnimMontage* Old : Replaced)
+	{
+		Montage_Stop(BlendIn, Old);
+	}
+	UAnimMontage* Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Anim, Slot, BlendIn, BlendOut, 1.0f, Loops);
+	if (!Montage)
+	{
+		return nullptr;
+	}
+	Montage->bEnableAutoBlendOut = !bHoldEnd;
+	return Montage_Play(Montage, Rate, EMontagePlayReturnType::MontageLength, 0.0f, /*bStopAllMontages=*/ false) > 0.0f ? Montage : nullptr;
+}
+
+bool UFPSOperatorAnimInstance::PlayDeath(const FVector& WorldHitDirection)
+{
+	const AFPSCharacter* Character = OwnerCharacter.Get();
+	if (!Character)
+	{
+		return false;
+	}
+	// Without a shooter (a fall, drowning) the operator goes down as if hit from the front.
+	const FVector Direction = WorldHitDirection.IsNearlyZero() ? -Character->GetActorForwardVector() : WorldHitDirection;
+	const TArray<TSoftObjectPtr<UAnimSequenceBase>>& Set = PickSide(*Character, Direction, DeathsFront, DeathsBack, DeathsLeft, DeathsRight);
+	UAnimSequenceBase* Anim = Set.IsEmpty() ? nullptr : Set[FMath::RandRange(0, Set.Num() - 1)].Get();
+	if (!Anim)
+	{
+		return false;
+	}
+	StopAllMontages(0.1f);
+	UE_LOG(LogTemp, Log, TEXT("[OperatorAnim] %s dies with %s"), *Character->GetName(), *Anim->GetName());
+	return PlayInSlot(Anim, FullBodySlot, 0.08f, 0.2f, 1.0f, 1, /*bHoldEnd=*/ true) != nullptr;
+}
+
+float UFPSOperatorAnimInstance::PlaySlide(EFPSSlideAnim Piece)
+{
+	const int32 Index = int32(Piece);
+	UAnimSequenceBase* Anim = SlideAnims.IsValidIndex(Index) ? SlideAnims[Index].Get() : nullptr;
+	if (!Anim)
+	{
+		return 0.0f;
+	}
+	UAnimMontage* Montage = PlayInSlot(Anim, LocomotionSlot, 0.12f, 0.2f, 1.0f, Piece == EFPSSlideAnim::Loop ? 20 : 1);
+	if (!Montage)
+	{
+		return 0.0f;
+	}
+	SlideMontage = Montage;
+	// The animations carry their own movement. The movement component decides how far a slide goes, on every PC the same.
+	if (FAnimMontageInstance* Instance = GetActiveInstanceForMontage(Montage))
+	{
+		Instance->PushDisableRootMotion();
+	}
+	return Anim->GetPlayLength();
+}
+
+void UFPSOperatorAnimInstance::StopSlide(float BlendOut)
+{
+	if (const UAnimMontage* Montage = SlideMontage.Get())
+	{
+		Montage_Stop(BlendOut, Montage);
 	}
 }

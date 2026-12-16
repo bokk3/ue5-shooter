@@ -13,7 +13,7 @@ class USoundBase;
 class UStaticMesh;
 
 /**
- * What a shot looks like: muzzle flash and its light, sparks, dust and bullet holes (assets: Scripts/create_shot_effects.py).
+ * What a shot looks like: muzzle flash and its light, empty cases, sparks, dust and bullet holes (assets: Scripts/create_shot_effects.py).
  * Everything lives in fixed pools of instances, one draw call per kind, so a firefight costs the same as a single shooter.
  */
 UCLASS()
@@ -28,6 +28,9 @@ public:
 
 	/** Lights up the muzzle for a frame or three. */
 	void MuzzleFlash(const AFPSWeaponBase* Weapon, bool bSuppressed);
+
+	/** An empty case flies out, bounces with a clink and stays lying there until the pool needs it again. */
+	void EjectCase(const AFPSWeaponBase* Weapon);
 
 	/** Sparks or dust where a bullet lands, and a bullet hole in anything that doesn't move. */
 	void Impact(const FHitResult& Hit, const FVector& ShotDirection);
@@ -76,6 +79,20 @@ private:
 		float Rise = 12.0f;
 	};
 
+	struct FCase
+	{
+		TWeakObjectPtr<const AFPSWeaponBase> Weapon;  // for its sound
+		FVector Position = FVector::ZeroVector;
+		FVector Velocity = FVector::ZeroVector;
+		FVector SpinAxis = FVector::UpVector;
+		FQuat Rotation = FQuat::Identity;
+		FVector Scale = FVector::OneVector;
+		float Spin = 0.0f;  // radians per second
+		float Age = 0.0f;
+		int32 Bounces = 0;
+		bool bFlying = false;
+	};
+
 	struct FBlast
 	{
 		FVector Where = FVector::ZeroVector;
@@ -99,6 +116,7 @@ private:
 	UInstancedStaticMeshComponent* MakePool(UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, int32 CustomFloats, bool bCastShadow);
 	void UpdateFlashes(float DeltaTime, const FVector& Eye);
 	void UpdateSparks(float DeltaTime);
+	void UpdateCases(float DeltaTime);
 	void UpdateDust(float DeltaTime, const FVector& Eye);
 	void TickShotTest(float DeltaTime);
 
@@ -106,6 +124,8 @@ private:
 	TObjectPtr<UStaticMesh> CubeMesh;
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> PlaneMesh;
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> CylinderMesh;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> FlashMaterial;
 	UPROPERTY()
@@ -136,6 +156,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> SparkPool;
 	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> CasePool;
+	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> DustPool;
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> HolePool;
@@ -153,10 +175,12 @@ private:
 	TArray<FFlash> Flashes;
 	TArray<FParticle> Sparks;
 	TArray<FParticle> Dust;
+	TArray<FCase> Cases;
 	TArray<FParticle> Fire;
 	TArray<FBlast> Blasts;
 	int32 NextFlash = 0;
 	int32 NextSpark = 0;
+	int32 NextCase = 0;
 	int32 NextDust = 0;
 	int32 NextHole = 0;
 	int32 NextFire = 0;
@@ -166,6 +190,7 @@ private:
 	int32 ArcShown = 0;
 	uint64 ArcFrame = 0;
 	bool bSparksLive = false;
+	bool bCasesLive = false;
 	bool bDustLive = false;
 	bool bFireLive = false;
 

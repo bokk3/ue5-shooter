@@ -79,6 +79,14 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Camera")
 	TObjectPtr<class UFPSOperatorCameraComponent> OperatorCamera;
 
+	/** The fall, the ragdoll and the dropped gun of the sample-locomotion operator. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Combat")
+	TObjectPtr<class UFPSDeathComponent> DeathComponent;
+
+	/** Crouch while sprinting, for the sample-locomotion operator. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Movement")
+	TObjectPtr<class UFPSSlideComponent> SlideComponent;
+
 	/** Generated gear (helmets, carriers, pads...) pinned to bones; replicated. See UFPSWearableComponent. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
 	TObjectPtr<class UFPSWearableComponent> WearableComponent;

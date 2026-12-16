@@ -124,6 +124,16 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon|Components")
 	TObjectPtr<class UFPSGunsmithComponent> GunsmithComponent;
 
+	/** Where the magazine is during a reload of the current operator. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon|Components")
+	TObjectPtr<class UFPSMagazineComponent> MagazineHandling;
+
+	/** Where the magazine sits in the gun, relative to the gun. */
+	const FVector& GetMagazineRestLocation() const { return MagazineBaseLoc; }
+
+	/** A short knock: a magazine or a bolt that slams home. */
+	void JoltGun();
+
 	UFUNCTION(BlueprintPure, Category = "Weapon|Gunsmith")
 	class UFPSGunsmithComponent* GetGunsmithComponent() const { return GunsmithComponent; }
 
@@ -355,8 +365,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Audio")
 	float GunshotMaxAudibleDistance = 22000.0f; // 220 meters full combat radius
 
-	UFUNCTION()
-	void PlayDelayedShellDrop(FVector DropLocation);
+	/** One of this weapon's cases hits the ground (UFPSShotEffects). */
+	void PlayShellDrop(const FVector& Where, float Loudness) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -378,6 +388,9 @@ protected:
 	int32 ShotsFiredInBurst = 0;
 	FTimerHandle FireTimerHandle;
 	FTimerHandle ReloadTimerHandle;
+
+	/** One shot's push on the recoil spring. The hands, the shoulder and the camera all read that spring. */
+	void KickGun();
 
 	// Procedural Animation State & Second-Order Spring Recoil
 	float CurrentADSAlpha = 0.0f;

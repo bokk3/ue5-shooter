@@ -60,6 +60,8 @@
 #include "TimerManager.h"
 #include "Character/FPSWearableComponent.h"
 #include "Character/FPSOperatorCameraComponent.h"
+#include "Character/FPSDeathComponent.h"
+#include "Character/FPSSlideComponent.h"
 
 namespace
 {
@@ -278,6 +280,8 @@ AFPSCharacter::AFPSCharacter(const FObjectInitializer& ObjectInitializer)
 	BeltGearComponent = CreateDefaultSubobject<UFPSBeltGearComponent>(TEXT("BeltGearComponent"));
 	BreathVaporComponent = CreateDefaultSubobject<UFPSBreathVaporComponent>(TEXT("BreathVaporComponent"));
 	OperatorCamera = CreateDefaultSubobject<UFPSOperatorCameraComponent>(TEXT("OperatorCamera"));
+	DeathComponent = CreateDefaultSubobject<UFPSDeathComponent>(TEXT("DeathComponent"));
+	SlideComponent = CreateDefaultSubobject<UFPSSlideComponent>(TEXT("SlideComponent"));
 	WearableComponent = CreateDefaultSubobject<UFPSWearableComponent>(TEXT("WearableComponent"));
 	// Default kit until loadouts choose the gear (roadmap B2). Fitted in Scripts/create_wearables.py.
 	for (const TCHAR* Item : { TEXT("Helmet_HighCut_Tan"), TEXT("Headset"), TEXT("PlateCarrier"), TEXT("KneePad_L"), TEXT("KneePad_R") })
@@ -861,8 +865,10 @@ void AFPSCharacter::AttachWeaponToOperatorHand(AFPSWeaponBase* Weapon)
 	const bool bPistol = Data && Data->Archetype == EFPSWeaponArchetype::Pistol;
 	const FTransform& GripInHand = bPistol ? OperatorPistolGripInHand : OperatorRifleGripInHand;
 
-	// Weapon space -> grip frame (move the grip point to the origin) -> hand_r space.
-	const FTransform WeaponInHand = FTransform(-WeaponGripPoint) * GripInHand;
+	// Weapon space -> grip frame (move the grip point to the origin) -> recoil -> hand_r space. The gun turns around the grip
+	// and slides back a little in the hand; the arms and the shoulder take the rest (UFPSOperatorAnimInstance::AimPitch).
+	const FTransform Recoil(Weapon->GetRecoilOffsetRot() * 0.6f, Weapon->GetRecoilOffsetLoc() * 0.6f);
+	const FTransform WeaponInHand = FTransform(-WeaponGripPoint) * Recoil * GripInHand;
 
 	if (WeaponRoot->GetAttachParent() != MeshComp || WeaponRoot->GetAttachSocketName() != HandBone)
 	{
@@ -1093,7 +1099,7 @@ void AFPSCharacter::Tick(float DeltaTime)
 	}
 
 	// Physical Surface Footstep Cadence Tracking
-	if (GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround() && !bIsDead && !IsBallisticDiving())
+	if (GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround() && !bIsDead && !IsBallisticDiving() && !IsSliding())
 	{
 		const float GroundSpeed = GetVelocity().Size2D();
 		if (GroundSpeed > 25.0f)
@@ -1159,7 +1165,10 @@ void AFPSCharacter::Tick(float DeltaTime)
 			}
 			if (AFPSWeaponBase* Weapon = InventoryComponent->GetActiveWeapon(); Weapon && bUseSampleLocomotion)
 			{
-				AttachWeaponToOperatorHand(Weapon);
+				if (!bIsDead) // a dead hand lets go, see UFPSDeathComponent
+				{
+					AttachWeaponToOperatorHand(Weapon);
+				}
 			}
 			else if (Weapon)
 			{
@@ -1468,6 +1477,11 @@ void AFPSCharacter::UpdateBallisticDivePosture(float DeltaTime)
 
 void AFPSCharacter::ToggleShoulderSwap()
 {
+	if (bUseSampleLocomotion)
+	{
+		OperatorCamera->SwapShoulder();
+		return;
+	}
 	bIsRightShoulder = !bIsRightShoulder;
 }
 
@@ -1683,6 +1697,8 @@ void AFPSCharacter::HandleOnDeath(AActor* KillerActor)
 		return;
 	}
 	bIsDead = true;
+	const FVector VelocityAtDeath = GetVelocity();
+	const bool bOnFeet = GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround();
 
 	StopFire();
 	bBotIsFiringBurst = false;
@@ -1693,7 +1709,10 @@ void AFPSCharacter::HandleOnDeath(AActor* KillerActor)
 		{
 			CurWeapon->StopFire();
 			CurWeapon->AbortReload();
-			CurWeapon->SetActorHiddenInGame(true);
+			if (!bUseSampleLocomotion) // the current operator drops it
+			{
+				CurWeapon->SetActorHiddenInGame(true);
+			}
 		}
 	}
 
@@ -1748,7 +1767,11 @@ void AFPSCharacter::HandleOnDeath(AActor* KillerActor)
 		GetCapsuleComponent()->SetCollisionResponseToAllChannels(ECR_Ignore);
 	}
 
-	if (GetMesh())
+	if (bUseSampleLocomotion)
+	{
+		DeathComponent->Begin(VelocityAtDeath, bOnFeet);
+	}
+	else if (GetMesh())
 	{
 		GetMesh()->SetOwnerNoSee(false);
 		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
@@ -2179,6 +2202,11 @@ void AFPSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 		PlayerInputComponent->BindAction(TEXT("Crouch"), IE_Released, this, &AFPSCharacter::StopCrouchOrSlide);
 
 		PlayerInputComponent->BindAction(TEXT("ShoulderSwap"), IE_Pressed, this, &AFPSCharacter::ToggleShoulderSwap);
+	}
+	else
+	{
+		OperatorCamera->BindInput(PlayerInputComponent);
+		SlideComponent->BindInput(PlayerInputComponent);
 	}
 
 	// The Fermi Paradox Engine Bindings

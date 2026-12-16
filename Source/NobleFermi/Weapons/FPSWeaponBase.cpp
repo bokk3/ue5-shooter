@@ -19,6 +19,7 @@
 #include "Radar/FPSRadarSubsystem.h"
 #include "Multiplayer/FPSPlayerState.h"
 #include "Weapons/FPSGunsmithComponent.h"
+#include "Weapons/FPSMagazineComponent.h"
 #include "Character/FPSCharacter.h"
 #include "UI/FPSHUDWidget.h"
 #include "Components/StaticMeshComponent.h"
@@ -118,6 +119,7 @@ AFPSWeaponBase::AFPSWeaponBase()
 	CarbineProcMesh->SetVisibility(true, true);
 
 	GunsmithComponent = CreateDefaultSubobject<UFPSGunsmithComponent>(TEXT("GunsmithComponent"));
+	MagazineHandling = CreateDefaultSubobject<UFPSMagazineComponent>(TEXT("MagazineHandling"));
 
 	// Find standard basic shape assets for procedural 3D model
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -550,15 +552,20 @@ void AFPSWeaponBase::Tick(float DeltaTime)
 	const float SpringStiffness = 185.0f;
 	const float SpringDamping = 18.0f;
 
-	const FVector LinearAccel = -SpringStiffness * RecoilOffsetLoc - SpringDamping * RecoilSpringVel;
-	RecoilSpringVel += LinearAccel * DeltaTime;
-	RecoilOffsetLoc += RecoilSpringVel * DeltaTime;
+	// In small steps: below about 12 frames per second one big step makes the spring swing wider and wider.
+	for (float TimeLeft = FMath::Min(DeltaTime, 0.25f); TimeLeft > 0.0f; TimeLeft -= 1.0f / 60.0f)
+	{
+		const float Step = FMath::Min(TimeLeft, 1.0f / 60.0f);
+		const FVector LinearAccel = -SpringStiffness * RecoilOffsetLoc - SpringDamping * RecoilSpringVel;
+		RecoilSpringVel += LinearAccel * Step;
+		RecoilOffsetLoc += RecoilSpringVel * Step;
 
-	const float PitchAccel = -SpringStiffness * RecoilOffsetRot.Pitch - SpringDamping * RecoilSpringRotVel.Pitch;
-	const float YawAccel = -SpringStiffness * RecoilOffsetRot.Yaw - SpringDamping * RecoilSpringRotVel.Yaw;
-	const float RollAccel = -SpringStiffness * RecoilOffsetRot.Roll - SpringDamping * RecoilSpringRotVel.Roll;
-	RecoilSpringRotVel += FRotator(PitchAccel, YawAccel, RollAccel) * DeltaTime;
-	RecoilOffsetRot += RecoilSpringRotVel * DeltaTime;
+		const float PitchAccel = -SpringStiffness * RecoilOffsetRot.Pitch - SpringDamping * RecoilSpringRotVel.Pitch;
+		const float YawAccel = -SpringStiffness * RecoilOffsetRot.Yaw - SpringDamping * RecoilSpringRotVel.Yaw;
+		const float RollAccel = -SpringStiffness * RecoilOffsetRot.Roll - SpringDamping * RecoilSpringRotVel.Roll;
+		RecoilSpringRotVel += FRotator(PitchAccel, YawAccel, RollAccel) * Step;
+		RecoilOffsetRot += RecoilSpringRotVel * Step;
+	}
 
 	// 4. Mouse look sway inertia
 	APawn* PawnOwner = Cast<APawn>(GetOwner());
@@ -612,7 +619,11 @@ void AFPSWeaponBase::Tick(float DeltaTime)
 		ReloadOffsetRot = CantRot * CantWeight;
 
 		// Magazine Movement
-		if (MagazineRoot)
+		if (MagazineHandling && MagazineHandling->IsWorking())
+		{
+			MagazineHandling->Update(Alpha);
+		}
+		else if (MagazineRoot)
 		{
 			FVector MagOffset = FVector::ZeroVector;
 			FRotator MagRot = FRotator::ZeroRotator;
@@ -786,6 +797,7 @@ void AFPSWeaponBase::FireShot()
 	if (UFPSShotEffects* Effects = UFPSShotEffects::Get(this))
 	{
 		Effects->MuzzleFlash(this, bIsSuppressed);
+		Effects->EjectCase(this);
 	}
 
 	APawn* PawnOwner = Cast<APawn>(GetOwner());
@@ -813,15 +825,6 @@ void AFPSWeaponBase::FireShot()
 				}
 			}
 		}
-	}
-
-	// Dynamic Shell Casing Drop Audio (Attenuated brass bounce after mechanical ejection)
-	if (ShellDropSound)
-	{
-		const FVector EjectionLoc = GetActorLocation() + (GetActorRightVector() * 20.0f) + FVector(0.0f, 0.0f, 6.0f);
-		FTimerHandle ShellDropTimer;
-		FTimerDelegate ShellDropDelegate = FTimerDelegate::CreateUObject(this, &AFPSWeaponBase::PlayDelayedShellDrop, EjectionLoc);
-		GetWorldTimerManager().SetTimer(ShellDropTimer, ShellDropDelegate, FMath::RandRange(0.24f, 0.32f), false);
 	}
 
 	// Trace line calculation from Owner Camera or Tactical Bot Aim
@@ -914,17 +917,7 @@ void AFPSWeaponBase::FireShot()
 				}
 			}
 
-			// Procedural physical weapon recoil kick via snappy spring impulse
-			const float ADSRecoilDamp = bIsAimingDownSights ? 0.42f : 1.0f;
-			const float ImpulseBackwards = -42.0f * ADSRecoilDamp * RecoilMod;
-			const float ImpulseLateral = FMath::RandRange(-4.5f, 4.5f) * RecoilMod;
-			const float ImpulseVertical = 11.0f * ADSRecoilDamp * RecoilMod;
-			RecoilSpringVel += FVector(ImpulseBackwards, ImpulseLateral, ImpulseVertical);
-
-			const float ImpulsePitch = FMath::RandRange(60.0f, 90.0f) * ADSRecoilDamp * RecoilMod;
-			const float ImpulseYaw = FMath::RandRange(-15.0f, 15.0f) * RecoilMod;
-			const float ImpulseRoll = FMath::RandRange(-8.0f, 8.0f) * RecoilMod;
-			RecoilSpringRotVel += FRotator(ImpulsePitch, ImpulseYaw, ImpulseRoll);
+			KickGun();
 		}
 	}
 
@@ -935,11 +928,36 @@ void AFPSWeaponBase::FireShot()
 	}
 }
 
+void AFPSWeaponBase::KickGun()
+{
+	const float RecoilMod = GunsmithComponent ? GunsmithComponent->GetTotalRecoilMultiplier() : 1.0f;
+	const float ADSRecoilDamp = bIsAimingDownSights ? 0.42f : 1.0f;
+	const float ImpulseBackwards = -42.0f * ADSRecoilDamp * RecoilMod;
+	const float ImpulseLateral = FMath::RandRange(-4.5f, 4.5f) * RecoilMod;
+	const float ImpulseVertical = 11.0f * ADSRecoilDamp * RecoilMod;
+	RecoilSpringVel += FVector(ImpulseBackwards, ImpulseLateral, ImpulseVertical);
+
+	const float ImpulsePitch = FMath::RandRange(60.0f, 90.0f) * ADSRecoilDamp * RecoilMod;
+	const float ImpulseYaw = FMath::RandRange(-15.0f, 15.0f) * RecoilMod;
+	const float ImpulseRoll = FMath::RandRange(-8.0f, 8.0f) * RecoilMod;
+	RecoilSpringRotVel += FRotator(ImpulsePitch, ImpulseYaw, ImpulseRoll);
+}
+
+void AFPSWeaponBase::JoltGun()
+{
+	RecoilSpringVel += FVector(0.0f, 0.0f, 14.0f);
+	RecoilSpringRotVel += FRotator(24.0f, 0.0f, -10.0f);
+}
+
 FVector AFPSWeaponBase::GetMuzzleWorldLocation() const
 {
 	if (AK47StaticMesh && AK47StaticMesh->DoesSocketExist(TEXT("Muzzle_Flash_Socket")))
 	{
 		return AK47StaticMesh->GetSocketLocation(TEXT("Muzzle_Flash_Socket"));
+	}
+	if (WeaponDataAsset && WeaponDataAsset->ReceiverMesh)
+	{
+		return GetActorTransform().TransformPosition(WeaponDataAsset->MuzzleSocketOffset);
 	}
 	return GetActorLocation() + GetActorForwardVector() * 48.0f + FVector(0.0f, 0.0f, 4.0f);
 }
@@ -1186,6 +1204,8 @@ void AFPSWeaponBase::PlayRemoteFireCosmetics(const FVector& MuzzleWorldLoc, cons
 		if (bPlaySound)
 		{
 			Effects->MuzzleFlash(this, bIsSuppressed);
+			Effects->EjectCase(this);
+			KickGun();
 		}
 		if (bSpawnTracer)
 		{
@@ -1261,6 +1281,10 @@ void AFPSWeaponBase::Reload()
 	ReloadDuration = bIsEmptyReload ? EmptyReloadDuration : TacticalReloadDuration;
 	ReloadElapsedTime = 0.0f;
 	PlayOwnerAction(EFPSOperatorAction::Reload, ReloadDuration);
+	if (MagazineHandling)
+	{
+		MagazineHandling->Begin(bIsEmptyReload);
+	}
 
 	if (ReloadSound)
 	{
@@ -1273,6 +1297,10 @@ void AFPSWeaponBase::AbortReload()
 	if (CurrentState == EFPSWeaponState::Reloading)
 	{
 		CurrentState = EFPSWeaponState::Idle;
+	}
+	if (MagazineHandling)
+	{
+		MagazineHandling->End();
 	}
 	ReloadElapsedTime = 0.0f;
 	CurrentReloadOffsetLoc = FVector::ZeroVector;
@@ -1292,6 +1320,10 @@ void AFPSWeaponBase::FinishReload()
 
 	CurrentAmmo += AmmoToLoad;
 	ReserveAmmo -= AmmoToLoad;
+	if (MagazineHandling)
+	{
+		MagazineHandling->End();
+	}
 
 	CurrentState = EFPSWeaponState::Idle;
 	CurrentReloadOffsetLoc = FVector::ZeroVector;
@@ -1407,27 +1439,17 @@ void AFPSWeaponBase::RefillBotAmmo()
 	}
 }
 
-void AFPSWeaponBase::PlayDelayedShellDrop(FVector DropLocation)
+void AFPSWeaponBase::PlayShellDrop(const FVector& Where, float Loudness) const
 {
-	if (!ShellDropSound || !GetWorld()) return;
-
-	FHitResult FloorHit;
-	FCollisionQueryParams FloorParams;
-	FloorParams.AddIgnoredActor(this);
-	if (GetOwner()) FloorParams.AddIgnoredActor(GetOwner());
-
-	FVector ContactLoc = DropLocation - FVector(0.0f, 0.0f, 85.0f);
-	if (GetWorld()->LineTraceSingleByChannel(FloorHit, DropLocation, DropLocation - FVector(0.0f, 0.0f, 250.0f), ECC_Visibility, FloorParams))
+	if (!ShellDropSound)
 	{
-		ContactLoc = FloorHit.ImpactPoint;
+		return;
 	}
-
-	// Dynamic distance-attenuated shell drop audio (calibrated subtle metallic bounce)
 	UFPSAudioSubsystem::PlaySpatialSoundWithFalloff(
 		this,
 		ShellDropSound,
-		ContactLoc,
-		ShellDropBaseVolume,
+		Where,
+		ShellDropBaseVolume * Loudness,
 		ShellDropMinDistance,
 		ShellDropMaxDistance,
 		FMath::RandRange(0.94f, 1.06f),

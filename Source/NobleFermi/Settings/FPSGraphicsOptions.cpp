@@ -19,7 +19,7 @@
 
 namespace
 {
-	const TCHAR* Section = TEXT("NobleFermi.Graphics");
+	const TCHAR* OptionsSection = TEXT("NobleFermi.Graphics");
 
 	struct FOptionInfo
 	{
@@ -103,7 +103,7 @@ namespace
 			bOutOn = Forced.Contains(Info(Option).Key);
 			return true;
 		}
-		return GConfig->GetBool(Section, Info(Option).Key, bOutOn, GGameUserSettingsIni);
+		return GConfig->GetBool(OptionsSection, Info(Option).Key, bOutOn, GGameUserSettingsIni);
 	}
 
 	void Save()
@@ -228,7 +228,7 @@ bool UFPSGraphicsOptions::IsActive(EFPSGraphicsOption Option)
 
 void UFPSGraphicsOptions::Set(UWorld* World, EFPSGraphicsOption Option, bool bOn)
 {
-	GConfig->SetBool(Section, Info(Option).Key, bOn, GGameUserSettingsIni);
+	GConfig->SetBool(OptionsSection, Info(Option).Key, bOn, GGameUserSettingsIni);
 	Save();
 	Apply(World);
 }
@@ -244,7 +244,7 @@ void UFPSGraphicsOptions::OnWorldBeginPlay(UWorld& InWorld)
 	// The preset of last time, once per session and before the game mode, which may set a baseline of its own.
 	static bool bRestored = false;
 	int32 Preset = -1;
-	if (!bRestored && GConfig->GetInt(Section, TEXT("Preset"), Preset, GGameUserSettingsIni))
+	if (!bRestored && GConfig->GetInt(OptionsSection, TEXT("Preset"), Preset, GGameUserSettingsIni))
 	{
 		const UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
 		RunPreset(&InWorld, Presets[FMath::Clamp(Preset, 0, 3)], Settings ? FMath::RoundToInt(Settings->GetFrameRateLimit()) : 60);
@@ -255,20 +255,20 @@ void UFPSGraphicsOptions::OnWorldBeginPlay(UWorld& InWorld)
 int32 UFPSGraphicsOptions::GetPreset()
 {
 	int32 Preset = 0;
-	GConfig->GetInt(Section, TEXT("Preset"), Preset, GGameUserSettingsIni);
+	GConfig->GetInt(OptionsSection, TEXT("Preset"), Preset, GGameUserSettingsIni);
 	return FMath::Clamp(Preset, 0, 3);
 }
 
 float UFPSGraphicsOptions::GetRenderScale()
 {
 	float Percentage = Presets[GetPreset()].ScreenPercentage;
-	GConfig->GetFloat(Section, TEXT("RenderScale"), Percentage, GGameUserSettingsIni);
+	GConfig->GetFloat(OptionsSection, TEXT("RenderScale"), Percentage, GGameUserSettingsIni);
 	return Percentage;
 }
 
 void UFPSGraphicsOptions::SetRenderScale(UWorld* World, float Percentage)
 {
-	GConfig->SetFloat(Section, TEXT("RenderScale"), Percentage, GGameUserSettingsIni);
+	GConfig->SetFloat(OptionsSection, TEXT("RenderScale"), Percentage, GGameUserSettingsIni);
 	Save();
 	Apply(World);
 }
@@ -298,7 +298,7 @@ void UFPSGraphicsOptions::Apply(UWorld* World)
 		return GetSaved(Option, bOn);
 	};
 	float RenderScale = 0.0f;
-	if (GConfig->GetFloat(Section, TEXT("RenderScale"), RenderScale, GGameUserSettingsIni))
+	if (GConfig->GetFloat(OptionsSection, TEXT("RenderScale"), RenderScale, GGameUserSettingsIni))
 	{
 		Var(TEXT("r.ScreenPercentage"), FMath::RoundToInt(RenderScale));
 	}
@@ -423,13 +423,13 @@ void UFPSGraphicsOptions::ApplyPreset(UWorld* World, int32 Preset, float& OutScr
 		{
 			continue;
 		}
-		GConfig->RemoveKey(Section, Option.Key, GGameUserSettingsIni);
+		GConfig->RemoveKey(OptionsSection, Option.Key, GGameUserSettingsIni);
 	}
-	GConfig->RemoveKey(Section, TEXT("RenderScale"), GGameUserSettingsIni);
-	GConfig->SetInt(Section, TEXT("Preset"), Preset, GGameUserSettingsIni);
-	GConfig->SetBool(Section, Info(EFPSGraphicsOption::Lumen).Key, Preset >= 2, GGameUserSettingsIni);
-	GConfig->SetBool(Section, Info(EFPSGraphicsOption::VirtualShadows).Key, Preset == 3, GGameUserSettingsIni);
-	GConfig->SetBool(Section, Info(EFPSGraphicsOption::RayTracing).Key, Preset == 3, GGameUserSettingsIni);
+	GConfig->RemoveKey(OptionsSection, TEXT("RenderScale"), GGameUserSettingsIni);
+	GConfig->SetInt(OptionsSection, TEXT("Preset"), Preset, GGameUserSettingsIni);
+	GConfig->SetBool(OptionsSection, Info(EFPSGraphicsOption::Lumen).Key, Preset >= 2, GGameUserSettingsIni);
+	GConfig->SetBool(OptionsSection, Info(EFPSGraphicsOption::VirtualShadows).Key, Preset == 3, GGameUserSettingsIni);
+	GConfig->SetBool(OptionsSection, Info(EFPSGraphicsOption::RayTracing).Key, Preset == 3, GGameUserSettingsIni);
 	Save();
 
 	Apply(World);
@@ -441,19 +441,19 @@ bool UFPSGraphicsOptions::CheckSystem(UWorld* World)
 	const FFPSSystemProfile& System = GetSystem();
 	const FString Signature = FString::Printf(TEXT("%s SM%d"), *System.Adapter, System.bShaderModel6 ? 6 : 5);
 	FString Known;
-	GConfig->GetString(Section, TEXT("CheckedSystem"), Known, GGameUserSettingsIni);
+	GConfig->GetString(OptionsSection, TEXT("CheckedSystem"), Known, GGameUserSettingsIni);
 	const bool bNew = Known != Signature;
 	if (bNew)
 	{
-		GConfig->SetString(Section, TEXT("CheckedSystem"), *Signature, GGameUserSettingsIni);
-		GConfig->SetBool(Section, TEXT("CheckSeen"), false, GGameUserSettingsIni);
+		GConfig->SetString(OptionsSection, TEXT("CheckedSystem"), *Signature, GGameUserSettingsIni);
+		GConfig->SetBool(OptionsSection, TEXT("CheckSeen"), false, GGameUserSettingsIni);
 		Save();
 		float ScreenPercentage;
 		int32 FpsLimit;
 		ApplyPreset(World, System.RecommendedPreset, ScreenPercentage, FpsLimit);
 	}
 	bool bSeen = false;
-	GConfig->GetBool(Section, TEXT("CheckSeen"), bSeen, GGameUserSettingsIni);
+	GConfig->GetBool(OptionsSection, TEXT("CheckSeen"), bSeen, GGameUserSettingsIni);
 	const bool bAllSupported = IsSupported(EFPSGraphicsOption::Lumen) && IsSupported(EFPSGraphicsOption::RayTracing) && IsSupported(EFPSGraphicsOption::VirtualShadows);
 	UE_LOG(LogTemp, Log, TEXT("[Graphics] system check: %s, recommended preset %d%s%s"), *System.Describe(), System.RecommendedPreset,
 		bNew ? TEXT(", first time on this card") : TEXT(""), bAllSupported ? TEXT(", everything supported") : TEXT(""));
@@ -462,7 +462,7 @@ bool UFPSGraphicsOptions::CheckSystem(UWorld* World)
 
 void UFPSGraphicsOptions::MarkSystemCheckSeen()
 {
-	GConfig->SetBool(Section, TEXT("CheckSeen"), true, GGameUserSettingsIni);
+	GConfig->SetBool(OptionsSection, TEXT("CheckSeen"), true, GGameUserSettingsIni);
 	Save();
 }
 

@@ -55,6 +55,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FPS Combat")
 	bool IsDead() const { return bIsDead; }
 
+	/** The last hit: the way it was going, as long as its damage plus 25. Zero without a shooter. Set before OnDeath. */
+	const FVector_NetQuantize10& GetDeathImpulse() const { return DeathImpulse; }
+	FName GetDeathBone() const { return DeathBoneName; }
+
 	// Configuration
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Combat|Health")
 	float MaxHealth = 100.0f;

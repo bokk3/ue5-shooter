@@ -5,6 +5,9 @@
 #include "FPSOperatorCameraComponent.generated.h"
 
 class AFPSCharacter;
+class UInputAction;
+class UInputComponent;
+class UInputMappingContext;
 
 /** Where the camera hangs, seen from the operator's feet. */
 USTRUCT(BlueprintType)
@@ -16,7 +19,7 @@ struct FFPSCameraFraming
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	float ArmLength = 175.0f;
 
-	/** To the right of the operator. */
+	/** To the side of the operator: the right, or the left after a shoulder swap. */
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	float Side = 56.0f;
 
@@ -30,7 +33,8 @@ struct FFPSCameraFraming
 
 /**
  * The over-the-shoulder camera of the current operator (bUseSampleLocomotion). One framing per stance, blended, so the
- * hands and the gun stay in the picture; closer in narrow passages; and kept out of walls.
+ * hands and the gun stay in the picture; closer in narrow passages; and kept out of walls. V looks over the other shoulder,
+ * and it goes there by itself while a wall blocks the player's own side.
  *
  * It only drives the character's CameraBoom and FollowCamera, on the PC of the player who looks through them. Nothing here
  * is a game rule and nothing replicates: shots and throws start from wherever the camera is.
@@ -46,6 +50,13 @@ public:
 	UFPSOperatorCameraComponent();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** V and the thumb button of the mouse. */
+	void BindInput(UInputComponent* Input);
+
+	/** To the other shoulder than the one you see now. */
+	void SwapShoulder();
 
 	/** Called by the operator after it moved. Real time: a Fermi bubble does not slow the camera. */
 	void UpdateCamera(float DeltaTime, bool bAiming);
@@ -81,6 +92,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Camera")
 	float NarrowSide = 38.0f;
 
+	/** How far a shot pushes the camera back, as a multiple of how far it pushes the gun back (one to three cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera")
+	float ShotPush = 1.5f;
+
 	/** Added to the player's own field of view at full sprint. */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera")
 	float SprintFOV = 5.0f;
@@ -91,7 +106,22 @@ private:
 	/** 0 in the open, 1 between walls about two metres apart. */
 	float MeasureNarrow(const AFPSCharacter& Char, const FVector& Chest, const FVector& Right) const;
 
+	/** How good the view is from a point to the side (Side: the full way), and which part of that way is best. At most 1.4, near 0 against a wall. */
+	float ScoreSide(const FVector& Chest, const FVector& Above, const FVector& Side, const FVector& Back, const FCollisionQueryParams& Params, float& OutPart) const;
+
+	void RemoveKeys();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShoulderAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> ShoulderKeys;
+
 	FFPSCameraFraming Current;
+	/** Over the other shoulder than the player chose, because of a wall. */
+	bool bAvoidingWall = false;
+	float SwapTimer = 0.0f;     // how long the reason to change has lasted; below zero: not yet, the player just chose
+	float ShoulderWay = 1.0f;   // 1 right, -1 left, and in between while it moves over
 	float Narrow = 0.0f;
 	/** How far to the side, as part of the framing's Side: less when a wall leaves no room behind the full shoulder. */
 	float SidePart = 1.0f;

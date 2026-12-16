@@ -1,4 +1,5 @@
 #include "BodyMechanics/FPSBodyMechanicsComponent.h"
+#include "Character/FPSCharacter.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -263,6 +264,10 @@ void UFPSBodyMechanicsComponent::TriggerDeathRagdoll(const FVector& ImpactImpuls
 	if (!Character)
 	{
 		return;
+	}
+	if (const AFPSCharacter* Operator = Cast<AFPSCharacter>(Character); Operator && Operator->UsesSampleLocomotion())
+	{
+		return; // UFPSDeathComponent lets the body go, after its animation
 	}
 
 	// Disable movement and character capsule collision

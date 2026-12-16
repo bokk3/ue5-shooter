@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformFileManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -24,6 +25,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "UnrealClient.h"
 #include "Weapons/FPSWeaponBase.h"
+#include "Weapons/FPSWeaponDataAsset.h"
 
 namespace
 {
@@ -34,6 +36,8 @@ namespace
 	constexpr int32 ArcCount = 28;
 	constexpr int32 SparkCount = 128;
 	constexpr int32 DustCount = 72;
+	constexpr int32 CaseCount = 96;        // flying and lying around
+	constexpr float CaseRange = 3000.0f;   // further away nobody sees a case
 	constexpr int32 HoleCount = 128;       // the oldest hole makes room for the newest
 	constexpr float FlashSeconds = 0.045f;
 	constexpr float FlashLight = 5200.0f;  // unitless
@@ -41,6 +45,9 @@ namespace
 
 	float FireShakeScale = 1.0f;
 	FAutoConsoleVariableRef CVarFireShake(TEXT("nf.FireShake"), FireShakeScale, TEXT("Strength of the camera shake when you fire (0 = off)."));
+
+	int32 ShowCases = 1;
+	FAutoConsoleVariableRef CVarShellCases(TEXT("nf.ShellCases"), ShowCases, TEXT("Empty cases fly out of the gun (0 = off)."));
 
 	const FTransform Hidden(FQuat::Identity, FVector(0.0, 0.0, -100000.0), FVector(0.001));
 
@@ -90,6 +97,8 @@ UFPSShotEffects::UFPSShotEffects()
 {
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	CylinderMesh = Cylinder.Object;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> FireFinder(TEXT("/Game/NobleFermi/FX/M_FX_Fire.M_FX_Fire"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Scorch(TEXT("/Game/NobleFermi/FX/M_FX_Scorch.M_FX_Scorch"));
@@ -185,6 +194,22 @@ bool UFPSShotEffects::EnsureComponents()
 	SparkPool = MakePool(CubeMesh, SparkMaterial, SparkCount, 1, false);
 	DustPool = MakePool(PlaneMesh, DustMaterial, DustCount, 5, false);
 	HolePool = MakePool(PlaneMesh, HoleMaterial, HoleCount, 2, false);
+	if (CylinderMesh)
+	{
+		UMaterialInterface* Brass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/NobleFermi/FX/M_FX_Case.M_FX_Case"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Brass)
+		{
+			// Until create_shot_effects.py has made the real one.
+			if (UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+			{
+				UMaterialInstanceDynamic* Tinted = UMaterialInstanceDynamic::Create(Plain, Host);
+				Tinted->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.48f, 0.31f, 0.09f));
+				Brass = Tinted;
+			}
+		}
+		CasePool = MakePool(CylinderMesh, Brass, CaseCount, 1, false);
+		Cases.SetNum(CaseCount);
+	}
 	for (int32 Index = 0; Index < FlashCount + BlastCapacity; ++Index)
 	{
 		UPointLightComponent* Light = NewObject<UPointLightComponent>(Host);
@@ -231,6 +256,50 @@ void UFPSShotEffects::MuzzleFlash(const AFPSWeaponBase* Weapon, bool bSuppressed
 	Flash.Seed = FMath::FRand();
 	Flash.Light = FlashLight * FMath::FRandRange(0.85f, 1.15f) * (bSuppressed ? 0.2f : 1.0f);
 	Flash.bActive = true;
+}
+
+void UFPSShotEffects::EjectCase(const AFPSWeaponBase* Weapon)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!ShowCases || !Weapon || !PC || !PC->PlayerCameraManager || !EnsureComponents() || !CasePool)
+	{
+		return;
+	}
+	const FTransform Gun(Weapon->GetActorQuat(), Weapon->GetActorLocation());
+	if (FVector::DistSquared(PC->PlayerCameraManager->GetCameraLocation(), Gun.GetLocation()) > FMath::Square(CaseRange))
+	{
+		return;
+	}
+	const UFPSWeaponDataAsset* Data = Weapon->WeaponDataAsset;
+	const EFPSWeaponArchetype Kind = Data ? Data->Archetype : EFPSWeaponArchetype::AssaultRifle;
+
+	// Real sizes in cm, a touch larger than life or you would never see them.
+	float Length = 4.8f, Width = 1.1f;
+	switch (Kind)
+	{
+	case EFPSWeaponArchetype::Pistol:      Length = 2.2f; Width = 1.1f; break;
+	case EFPSWeaponArchetype::Shotgun:     Length = 7.0f; Width = 2.2f; break;
+	case EFPSWeaponArchetype::BattleRifle: Length = 5.6f; Width = 1.4f; break;
+	default: break;
+	}
+
+	FCase& Case = Cases[NextCase];
+	Case = FCase();
+	Case.Weapon = Weapon;
+	Case.Position = Gun.TransformPosition(Data ? Data->EjectionPortOffset : FVector(2.0f, 2.2f, 3.0f));
+	Case.Velocity = Gun.TransformVectorNoScale(FVector(FMath::FRandRange(-70.0f, -15.0f), FMath::FRandRange(170.0f, 260.0f), FMath::FRandRange(90.0f, 170.0f)));
+	if (const AActor* Shooter = Weapon->GetOwner())
+	{
+		Case.Velocity += Shooter->GetVelocity();
+	}
+	Case.Rotation = FRotationMatrix::MakeFromZ(Gun.GetUnitAxis(EAxis::X)).ToQuat();  // the cylinder stands along Z
+	Case.SpinAxis = FMath::VRandCone(Gun.GetUnitAxis(EAxis::Z), 0.5f);
+	Case.Spin = FMath::FRandRange(14.0f, 34.0f) * (FMath::RandBool() ? 1.0f : -1.0f);
+	Case.Scale = FVector(Width, Width, Length) * 0.01f;  // the mesh is a metre each way
+	Case.bFlying = true;
+	CasePool->SetCustomDataValue(NextCase, 0, Kind == EFPSWeaponArchetype::Shotgun ? 1.0f : 0.0f, false);
+	NextCase = (NextCase + 1) % CaseCount;
+	bCasesLive = true;
 }
 
 void UFPSShotEffects::Impact(const FHitResult& Hit, const FVector& ShotDirection)
@@ -523,6 +592,10 @@ void UFPSShotEffects::Tick(float DeltaTime)
 	{
 		UpdateDust(DeltaTime, Eye);
 	}
+	if (bCasesLive)
+	{
+		UpdateCases(DeltaTime);
+	}
 }
 
 void UFPSShotEffects::UpdateFlashes(float DeltaTime, const FVector& Eye)
@@ -655,6 +728,71 @@ void UFPSShotEffects::UpdateSparks(float DeltaTime)
 		const FVector Scale(Length * 0.01f, 0.0045f * Spark.Size, 0.0045f * Spark.Size);
 		SparkPool->UpdateInstanceTransform(Index, FTransform(Spark.Velocity.ToOrientationQuat(), Spark.Position, Scale), true, false, true);
 		SparkPool->SetCustomDataValue(Index, 0, Left, false);
+	}
+}
+
+void UFPSShotEffects::UpdateCases(float DeltaTime)
+{
+	bCasesLive = false;
+	for (int32 Index = 0; Index < CaseCount; ++Index)
+	{
+		FCase& Case = Cases[Index];
+		if (!Case.bFlying)
+		{
+			continue;
+		}
+		Case.Age += DeltaTime;
+		if (Case.Age > 6.0f)  // off a roof or through the world
+		{
+			Case.bFlying = false;
+			CasePool->UpdateInstanceTransform(Index, Hidden, true, false, true);
+			continue;
+		}
+		bCasesLive = true;
+		Case.Velocity.Z -= 980.0f * DeltaTime;
+		Case.Rotation = FQuat(Case.SpinAxis, Case.Spin * DeltaTime) * Case.Rotation;
+		const FVector Next = Case.Position + Case.Velocity * DeltaTime;
+
+		const AFPSWeaponBase* Weapon = Case.Weapon.Get();
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(ShellCase), false, Weapon);
+		if (Weapon && Weapon->GetOwner())
+		{
+			Params.AddIgnoredActor(Weapon->GetOwner());
+		}
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Case.Position, Next, ECC_Visibility, Params))
+		{
+			Case.Position = Next;
+		}
+		else
+		{
+			const FVector Normal = Hit.ImpactNormal;
+			Case.Position = Hit.ImpactPoint + Normal * (Case.Scale.X * 50.0f);
+			if (Weapon && Case.Bounces < 2)
+			{
+				Weapon->PlayShellDrop(Case.Position, Case.Bounces == 0 ? 1.0f : 0.5f);
+			}
+			++Case.Bounces;
+			const float Into = FVector::DotProduct(Case.Velocity, Normal);
+			Case.Velocity = (Case.Velocity - Normal * Into) * 0.55f - Normal * Into * FMath::FRandRange(0.25f, 0.42f);
+			Case.Spin *= -0.6f;
+			Case.SpinAxis = FMath::VRandCone(Case.SpinAxis, 0.8f);
+			if (Case.Bounces >= 6 || (Normal.Z > 0.6f && Case.Velocity.SizeSquared() < FMath::Square(45.0f)))
+			{
+				Case.bFlying = false;
+				// On something that moves, a boat or a person, it would stay hanging in the air.
+				const UPrimitiveComponent* Ground = Hit.GetComponent();
+				if (!Ground || Ground->Mobility == EComponentMobility::Movable || Normal.Z < 0.6f)
+				{
+					CasePool->UpdateInstanceTransform(Index, Hidden, true, false, true);
+					continue;
+				}
+				// Flat on its side.
+				const FVector Along = FVector::VectorPlaneProject(Case.Rotation.GetAxisZ(), Normal).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+				Case.Rotation = FRotationMatrix::MakeFromZ(Along).ToQuat();
+			}
+		}
+		CasePool->UpdateInstanceTransform(Index, FTransform(Case.Rotation, Case.Position, Case.Scale), true, false, true);
 	}
 }
 

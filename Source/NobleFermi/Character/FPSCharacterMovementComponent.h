@@ -31,6 +31,7 @@ public:
 
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual float GetMaxSpeed() const override;
+	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 
 	/** Top speed on dry ground. */
 	float GetDrySpeed() const;
@@ -94,6 +95,20 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Movement|Speeds")
 	float SlideFriction = 0.6f;
+
+	// The slide of the sample-locomotion operator (UFPSSlideComponent): about five metres from a sprint, further downhill.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Movement|Operator Slide")
+	float OperatorSlideBoost = 80.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Movement|Operator Slide")
+	float OperatorSlideMaxSpeed = 850.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Movement|Operator Slide")
+	float OperatorSlideDeceleration = 480.0f;
+
+	/** Degrees per second that the movement keys can bend it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Movement|Operator Slide")
+	float OperatorSlideSteering = 40.0f;
 
 	// Max Payne Ballistic Dive Tuning
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Movement|Ballistic Dive")
@@ -175,5 +190,8 @@ private:
 	float DiveLandingSlideTimer = 0.0f;
 	float DiveCooldownRemaining = 0.0f;
 	FVector SlideDirection = FVector::ZeroVector;
+	float OperatorSlideSpeed = 0.0f;
+
+	bool IsOperator() const;
 	FVector BallisticDiveDirection = FVector::ForwardVector;
 };

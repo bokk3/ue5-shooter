@@ -10,6 +10,7 @@
 #include "Animation/AnimInstance.h"
 #include "FPSOperatorAnimInstance.generated.h"
 
+class UAnimMontage;
 class UAnimSequenceBase;
 class AFPSCharacter;
 
@@ -21,6 +22,17 @@ enum class EFPSOperatorAction : uint8
 	Equip,
 	Melee,
 	GrenadeToss
+};
+
+/** The slide in pieces: on the ground with the left or right foot planted, sliding, and up again. */
+UENUM(BlueprintType)
+enum class EFPSSlideAnim : uint8
+{
+	IntoLeft,
+	IntoRight,
+	Loop,
+	OutRunning,
+	OutCrouching
 };
 
 /** Action animations for one weapon family (rifle, pistol, shotgun). */
@@ -69,6 +81,16 @@ public:
 	/** Plays a directional hit react (additive) in the full-body slot. WorldHitDirection points from attacker to victim. */
 	UFUNCTION(BlueprintCallable, Category = "Operator Anims")
 	void PlayHitReact(const FVector& WorldHitDirection, float Damage);
+
+	/**
+	 * Falls away from the shot and holds the last pose. False when the animation is not on this machine. WorldHitDirection
+	 * points from attacker to victim, zero when there is no attacker.
+	 */
+	bool PlayDeath(const FVector& WorldHitDirection);
+
+	/** One piece of the slide, under the weapon layer: the gun stays up. Returns how long it takes, 0 without the animation. */
+	float PlaySlide(EFPSSlideAnim Piece);
+	void StopSlide(float BlendOut);
 
 	// --- Read by the generated weapon layer in ABP_FPSOperator (names must match FFPSWeaponLayerSettings) ---
 
@@ -130,6 +152,27 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
 	TArray<TSoftObjectPtr<UAnimSequenceBase>> HitReactsRight;
 
+	/** Deaths by direction the shot came from. */
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DeathsFront;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DeathsBack;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DeathsLeft;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DeathsRight;
+
+	/** From the Game Animation Sample, in the order of EFPSSlideAnim. */
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> SlideAnims;
+
+	/** The sample's own slot, below the weapon layer. */
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims|Slots")
+	FName LocomotionSlot = TEXT("DefaultSlot");
+
 	/** Aim offsets in the Lyra set cover +-90 degrees of pitch and yaw. */
 	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims|Weapon Layer")
 	float MaxAimAngle = 90.0f;
@@ -141,8 +184,15 @@ private:
 	const FFPSOperatorWeaponAnims& AnimsForEquippedWeapon() const;
 	bool IsForeignMontagePlaying() const;
 
+	/**
+	 * Replaces what plays in this slot and leaves the other slots alone. All slots share one montage group, so the engine's own
+	 * PlaySlotAnimationAsDynamicMontage would end a slide or a reload with every shot and every hit.
+	 */
+	UAnimMontage* PlayInSlot(UAnimSequenceBase* Anim, FName Slot, float BlendIn, float BlendOut, float Rate = 1.0f, int32 Loops = 1, bool bHoldEnd = false);
+
 	TWeakObjectPtr<AFPSCharacter> OwnerCharacter;
 	TWeakObjectPtr<const class AFPSWeaponBase> LastWeapon;
+	TWeakObjectPtr<UAnimMontage> SlideMontage;
 
 	/** World time until which a non-fire weapon action owns the left hand. */
 	float LeftHandBusyUntil = 0.0f;

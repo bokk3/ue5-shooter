@@ -120,7 +120,16 @@ void UFPSCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 		}
 	}
 
-	if (bIsSliding)
+	if (bIsSliding && IsOperator())
+	{
+		// Speed and direction are in CalcVelocity. Crouch again stands up; only the player's own PC knows that at once.
+		const bool bStoodUp = CharacterOwner->IsLocallyControlled() && !bWantsToCrouch;
+		if (OperatorSlideSpeed < MinSlideSpeed || !IsMovingOnGround() || bStoodUp)
+		{
+			StopSlide();
+		}
+	}
+	else if (bIsSliding)
 	{
 		// Check if sliding velocity dropped below threshold
 		float HorizontalSpeed = Velocity.Size2D();
@@ -169,6 +178,40 @@ void UFPSCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 float UFPSCharacterMovementComponent::GetMaxSpeed() const
 {
 	return GetDrySpeed() * (UpdatedComponent ? AFPSMissionWater::WadeSpeed(GetWorld(), GetActorFeetLocation()) : 1.0f);
+}
+
+bool UFPSCharacterMovementComponent::IsOperator() const
+{
+	const AFPSCharacter* FPSOwner = Cast<AFPSCharacter>(CharacterOwner);
+	return FPSOwner && FPSOwner->UsesSampleLocomotion();
+}
+
+void UFPSCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
+{
+	if (!bIsSliding || !IsOperator() || !IsMovingOnGround())
+	{
+		Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
+		return;
+	}
+
+	// Not the ground friction: the sample's Blueprint sets that every tick, and holding a key would keep the slide going forever.
+	const FVector Floor = CurrentFloor.IsWalkableFloor() ? FVector(CurrentFloor.HitResult.ImpactNormal) : FVector::UpVector;
+	const float Downhill = -FVector::VectorPlaneProject(SlideDirection, Floor).GetSafeNormal().Z;
+	OperatorSlideSpeed = FMath::Min(OperatorSlideSpeed, float(Velocity.Size2D()) + 100.0f);  // a wall or a crate ends it
+	OperatorSlideSpeed += (Downhill * 980.0f - OperatorSlideDeceleration) * DeltaTime;
+	OperatorSlideSpeed = FMath::Clamp(OperatorSlideSpeed, 0.0f, OperatorSlideMaxSpeed);
+
+	const FVector Wanted = Acceleration.GetSafeNormal2D();
+	if (!Wanted.IsNearlyZero())
+	{
+		const float Turn = float(FMath::FindDeltaAngleDegrees(SlideDirection.Rotation().Yaw, Wanted.Rotation().Yaw));
+		if (FMath::Abs(Turn) < 100.0f)  // pulling back does not turn it around
+		{
+			const float MaxTurn = OperatorSlideSteering * DeltaTime;
+			SlideDirection = SlideDirection.RotateAngleAxis(FMath::Clamp(Turn, -MaxTurn, MaxTurn), FVector::UpVector);
+		}
+	}
+	Velocity = SlideDirection * OperatorSlideSpeed;
 }
 
 float UFPSCharacterMovementComponent::GetDrySpeed() const
@@ -259,6 +302,18 @@ void UFPSCharacterMovementComponent::StartSlide()
 {
 	if (!IsMovingOnGround() || bIsSliding || bIsBallisticDiving) return;
 
+	if (IsOperator())
+	{
+		// UFPSSlideComponent has checked the speed.
+		bIsSliding = true;
+		CurrentFPSMode = EFPSMovementMode::Sliding;
+		SlideDirection = Velocity.GetSafeNormal2D();
+		OperatorSlideSpeed = FMath::Min(float(Velocity.Size2D()) + OperatorSlideBoost, OperatorSlideMaxSpeed);
+		Velocity = SlideDirection * OperatorSlideSpeed;
+		CharacterOwner->Crouch();
+		return;
+	}
+
 	if (Velocity.Size2D() > WalkSpeed * 0.8f)
 	{
 		bIsSliding = true;
@@ -301,6 +356,12 @@ void UFPSCharacterMovementComponent::StartSlide()
 void UFPSCharacterMovementComponent::StopSlide()
 {
 	bIsSliding = false;
+	if (IsOperator())
+	{
+		// The sample sets the speeds. Staying down or running on is up to UFPSSlideComponent.
+		CurrentFPSMode = EFPSMovementMode::Walking;
+		return;
+	}
 	ACharacter* CharOwner = GetCharacterOwner();
 	AFPSCharacter* FPSChar = Cast<AFPSCharacter>(CharOwner);
 	const bool bHoldingCrouch = (bWantsToCrouch || (FPSChar && FPSChar->IsHoldingCrouchKey()));

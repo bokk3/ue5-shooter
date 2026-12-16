@@ -158,13 +158,13 @@ in the hands is an old scripted model while the good Trellis guns sit unused in 
 |---|---|---|---|---|
 | **A1** | **Camera. Done** | `UFPSOperatorCameraComponent`: its own framing for standing, sprinting, crouching and aiming, closer in narrow rooms, out of walls, and it stays above the body after death | Only on long stairs the operator can leave the picture, see A15 | S |
 | **A2** | **Guns** | The weapon data uses `SM_W0x_*` scripted models. Seven Trellis guns, five magazines and the optics are imported and unused | Put the Trellis guns on `DA_W01` to `DA_W07`. Cut the built-in magazine out, add sockets for magazine, muzzle, optic and left hand. This is B3 of the [old roadmap](ROADMAP_0.5.md) | L |
-| **A3** | **Reload** | The magazine drops 28 cm, vanishes and pops back. The left hand does not hold it | The hand takes the magazine out, the old one falls as a real object, a new one comes from the rig and clicks in. Different for an empty gun | M |
-| **A4** | **Firing** | The flash, its light and the impacts are new and good. But the arms only play the Lyra animation, the code's own recoil does not reach the gun on this operator, and shell cases make a sound without being there | Kick on the gun, the shoulder and the camera together. Cases that fly out and bounce | M |
+| **A3** | **Reload. Written and compiled, not tested** | `UFPSMagazineComponent`: the left hand takes the magazine out and drops it as a real object, fetches a new one and clicks it in when the hand is there. An empty gun drops it by itself and the bolt goes home at the end. Not for the shotgun and the revolver, those still do it the old way | `test_actions.ps1 -Only reload`, then tune the moments with `-NFMag=`. Look at all guns: the Trellis guns of A2 need a separate magazine first. Still to do: a pouch on the rig that empties | M |
+| **A4** | **Firing. Written and compiled, not tested** | One recoil spring now moves the gun in the hand, the arms and shoulders, and the camera. Other players' and guards' guns kick too. Cases fly out, bounce with a clink and stay lying there (`UFPSShotEffects::EjectCase`, off with `nf.ShellCases 0`) | Run `create_shot_effects.py` once for the brass material `M_FX_Case`; until then the cases have a plain colour. Then `test_actions.ps1 -Only fire`, and check per gun that the case leaves from the port (`EjectionPortOffset`): the Trellis guns of A2 need their own | M |
 | **A5** | **Dive** | No pose at all: the operator stays upright through the air. It also ignores which way you press | Take-off, flight in four directions, landing and getting up, made in Blender on the UEFN skeleton. Direction from the last movement input | M |
-| **A6** | **Slide** | Not connected to any key on this operator | 22 slide animations already came with the sample. Crouch while sprinting starts it | S |
-| **A7** | **Shoulder swap** | `V` does nothing on this operator | Connect it, mirror the camera, and swap by itself when a wall is in the way | S |
-| **A8** | **Death** | The body goes limp at once and the gun disappears | Start with the matching Lyra death animation, then let go into the ragdoll, pushed by the bullet. The gun falls and stays | S |
-| **A9** | **HUD in missions** | PvP panels, gold and contracts in view during a mission; very small text; fixed clutter | Only objective, ammo, health and a warning when you are seen. Bigger text. No gold pop-ups in missions. Fades out when nothing happens | M |
+| **A6** | **Slide. Written and compiled, not tested** | `UFPSSlideComponent`: crouch while sprinting slides about five metres, further downhill, with the gun up. Ends crouched, or running when sprint is still held. Crouch again stands up. Guards nearby hear it | `test_actions.ps1 -Only slide`, then tune the speed (`OperatorSlide...` in `UFPSCharacterMovementComponent`) | S |
+| **A7** | **Shoulder swap. Written and compiled, not tested** | `V` or the thumb button, in `UFPSOperatorCameraComponent`. Goes to the other shoulder by itself while a wall blocks yours, never while aiming | `test_actions.ps1 -Only shoulder+wall+room` | S |
+| **A8** | **Death. Written and compiled, not tested** | `UFPSDeathComponent`: the Lyra death for the side of the shot, then a ragdoll with the speed of the run and the push of the bullet. A blast or a fall goes limp at once. The gun falls and stays for a minute, or until a guard's body is cleared | `test_actions.ps1 -Only death`, and look at guards in mission one | S |
+| **A9** | **HUD in missions. Written and compiled, not tested** | `FFPSMissionHud` instead of the PvP HUD: health, ammo, crosshair, hit marker and where damage comes from. Health and ammo fade after five quiet seconds. Bigger text in `UFPSMissionWidget`, and an arrow when the objective is behind you | A look at the pictures of mission one | M |
 | **A10** | **Melee and takedown** | **Partly done.** `X` swings the knife or machete from the loadout (`UFPSMeleeComponent`) and goes back to the gun. From behind it kills in one hit | A takedown from behind with motion warping so both bodies line up, and a rifle-butt hit for who carries no blade | M |
 | **A11** | **Using things** | Holding E fills a bar. The operator stands still | One hand reaches for the wheel, switch or door. The same reach works for every goal, with the hand placed on the goal point | M |
 | **A12** | **Climbing over cover** | The sample vaults over its own block type (`LevelBlock_Traversable`). Only `L_Range` has those, the missions have none | A `ledge()` helper in `level_kit.py` that puts an invisible block on every chest-high prop | S |
@@ -442,10 +442,12 @@ In this order, once `feat/campaign` exists. Each fits in one session.
 1. **Camera (A1). Done**, except on long stairs (A15).
 2. **Action test for everything. Done.** `Scripts\test_actions.ps1` takes pictures of twenty-one actions, from the player's camera
    and the side. The pictures from before phase 1 are in `Saved/Screenshots/ActionTest/before`. All later work in phase 1 needs it.
-3. **HUD for missions (A9).** Hide the PvP panels and gold pop-ups when `FPSMissionTravel::IsInMission` is true. Bigger text.
-4. **Death (A8), slide (A6), shoulder swap (A7).** The animations are there, they only need connecting.
+3. **HUD for missions (A9). Written and compiled**, not tested.
+4. **Death (A8), slide (A6), shoulder swap (A7). Written and compiled**, not tested. Tasks 3 and 4 need a build of the game target,
+   the action test and one mission by the bot before they count as done.
 5. **Mission state to the server (section 7).** `AFPSMissionGameState`, the keys, and no more player 0.
 6. **Mission list, save and menu (C1 to C3). Done**, except saving the checkpoint inside a mission.
-7. **One real gun from start to end (A2, A3, A4)** with the NF-98, as the example for the other six.
+7. **One real gun from start to end (A2, A3, A4)** with the NF-98, as the example for the other six. A3 and A4 are written and
+   compiled, not tested; A2 needs Blender and Unreal.
 8. **The dive (A5)**, posed with Blender MCP.
 9. **Finish wave 1** as soon as the Asset Studio is back, and build Carga Negra.

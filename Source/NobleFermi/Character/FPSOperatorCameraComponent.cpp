@@ -2,11 +2,18 @@
 #include "Character/FPSCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Weapons/FPSWeaponBase.h"
 
 namespace
 {
@@ -78,6 +85,68 @@ void UFPSOperatorCameraComponent::BeginPlay()
 	UE_LOG(LogTemp, Log, TEXT("[Camera] framings from the command line: %s"), *Value);
 }
 
+void UFPSOperatorCameraComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	RemoveKeys();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UFPSOperatorCameraComponent::BindInput(UInputComponent* Input)
+{
+	const AFPSCharacter* Char = Cast<AFPSCharacter>(GetOwner());
+	const APlayerController* PC = Char ? Cast<APlayerController>(Char->GetController()) : nullptr;
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	UEnhancedInputComponent* Enhanced = Cast<UEnhancedInputComponent>(Input);
+	if (!Subsystem || !Enhanced)
+	{
+		return;
+	}
+	RemoveKeys();
+	// Made here and not as assets: there is nothing in them but these two keys.
+	ShoulderAction = NewObject<UInputAction>(this);
+	ShoulderAction->ValueType = EInputActionValueType::Boolean;
+	ShoulderKeys = NewObject<UInputMappingContext>(this);
+	ShoulderKeys->MapKey(ShoulderAction, EKeys::V);
+	ShoulderKeys->MapKey(ShoulderAction, EKeys::ThumbMouseButton);
+	Subsystem->AddMappingContext(ShoulderKeys, 1);
+	Enhanced->BindAction(ShoulderAction, ETriggerEvent::Started, this, &UFPSOperatorCameraComponent::SwapShoulder);
+}
+
+void UFPSOperatorCameraComponent::RemoveKeys()
+{
+	if (!ShoulderKeys)
+	{
+		return;
+	}
+	const UWorld* World = GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;  // keys are always the local player's
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr)
+	{
+		Subsystem->RemoveMappingContext(ShoulderKeys);
+	}
+	ShoulderKeys = nullptr;
+}
+
+void UFPSOperatorCameraComponent::SwapShoulder()
+{
+	AFPSCharacter* Char = Cast<AFPSCharacter>(GetOwner());
+	if (!Char || Char->IsDead())
+	{
+		return;
+	}
+	if (bAvoidingWall)
+	{
+		bAvoidingWall = false;  // back to the player's own side, wall or not
+	}
+	else
+	{
+		Char->bIsRightShoulder = !Char->bIsRightShoulder;
+	}
+	SwapTimer = -1.5f;
+}
+
 float UFPSOperatorCameraComponent::GetArmLength() const
 {
 	const AFPSCharacter* Char = Cast<AFPSCharacter>(GetOwner());
@@ -86,6 +155,7 @@ float UFPSOperatorCameraComponent::GetArmLength() const
 
 void UFPSOperatorCameraComponent::FollowBody()
 {
+	RemoveKeys();  // the next operator brings its own
 	const AFPSCharacter* Char = Cast<AFPSCharacter>(GetOwner());
 	if (USpringArmComponent* Boom = Char ? Char->CameraBoom.Get() : nullptr)
 	{
@@ -125,6 +195,26 @@ float UFPSOperatorCameraComponent::MeasureNarrow(const AFPSCharacter& Char, cons
 		Width += bWall ? Hit.Distance : 300.0f;
 	}
 	return FMath::GetMappedRangeValueClamped(FVector2D(220.0f, 340.0f), FVector2D(1.0f, 0.0f), Width);
+}
+
+float UFPSOperatorCameraComponent::ScoreSide(const FVector& Chest, const FVector& Above, const FVector& Side, const FVector& Back,
+	const FCollisionQueryParams& Params, float& OutPart) const
+{
+	// Beside a wall that does not run exactly along the view, the way back ends in that wall at once. Closer behind the
+	// operator there is room: take the spot with the longest free arm, and the full shoulder when it makes little difference.
+	float Best = -1.0f;
+	for (const float Part : { 1.0f, 0.6f, 0.25f })
+	{
+		const FVector Spot = Above + Side * Part;
+		const FVector From = FMath::Lerp(Chest, Spot, FreePart(*GetWorld(), Chest, Spot, Params));
+		const float Score = FreePart(*GetWorld(), From, From + Back, Params) + 0.4f * Part;
+		if (Score > Best)
+		{
+			Best = Score;
+			OutPart = Part;
+		}
+	}
+	return Best;
 }
 
 void UFPSOperatorCameraComponent::UpdateCamera(float DeltaTime, bool bAiming)
@@ -182,7 +272,9 @@ void UFPSOperatorCameraComponent::UpdateCamera(float DeltaTime, bool bAiming)
 		StepLag = FMath::FInterpTo(StepLag, 0.0f, DeltaTime, 12.0f);
 		Char->FollowCamera->SetFieldOfView(FMath::FInterpTo(Char->FollowCamera->FieldOfView, WantedFOV, DeltaTime, Speed));
 	}
-	const float Arm = FMath::Lerp(Current.ArmLength, FMath::Min(Current.ArmLength, NarrowArmLength), Narrow);
+	const AFPSWeaponBase* Weapon = Char->GetCurrentWeapon();
+	const float Push = Weapon ? FMath::Clamp(-float(Weapon->GetRecoilOffsetLoc().X) * ShotPush, -2.0f, 8.0f) : 0.0f;
+	const float Arm = FMath::Lerp(Current.ArmLength, FMath::Min(Current.ArmLength, NarrowArmLength), Narrow) + Push;
 	const float Side = FMath::Lerp(Current.Side, FMath::Min(Current.Side, NarrowSide), Narrow);
 
 	// Out of the walls in two moves: from the chest to beside the head, then back. So a wall on the right brings the camera
@@ -191,24 +283,38 @@ void UFPSOperatorCameraComponent::UpdateCamera(float DeltaTime, bool bAiming)
 	const FVector Above(Centre.X, Centre.Y, FeetZ + Current.Height + StepLag);
 	const FVector Back = -View.Vector() * Arm;
 
-	// Beside a wall that does not run exactly along the view, the way back ends in that wall at once. Closer behind the
-	// operator there is room: take the spot with the longest free arm, and the full shoulder when it makes little difference.
+	// The player's own shoulder, or the other one while a wall is in the way there and not on the other side. Never while
+	// aiming: the target would jump behind the operator's head.
+	const float Chosen = Char->bIsRightShoulder ? 1.0f : -1.0f;
 	float WantedPart = 1.0f;
-	float Best = -1.0f;
-	for (const float Part : { 1.0f, 0.6f, 0.25f })
+	const float ChosenScore = ScoreSide(Chest, Above, Right * Side * Chosen, Back, Params, WantedPart);
+	bool bWantsChange = false;
+	float OtherPart = 1.0f;
+	if (bAvoidingWall || ChosenScore < 0.75f)
 	{
-		const FVector Spot = Above + Right * Side * Part;
-		const FVector From = FMath::Lerp(Chest, Spot, FreePart(*GetWorld(), Chest, Spot, Params));
-		const float Score = FreePart(*GetWorld(), From, From + Back, Params) + 0.4f * Part;
-		if (Score > Best)
-		{
-			Best = Score;
-			WantedPart = Part;
-		}
+		const float OtherScore = ScoreSide(Chest, Above, Right * Side * -Chosen, Back, Params, OtherPart);
+		bWantsChange = bAvoidingWall ? ChosenScore > 1.1f || OtherScore < ChosenScore : OtherScore > ChosenScore + 0.35f;
 	}
+	SwapTimer += DeltaTime;
+	if (!bWantsChange || bAiming)
+	{
+		SwapTimer = FMath::Min(SwapTimer, 0.0f);
+	}
+	if (SwapTimer > (bAvoidingWall ? 0.8f : 0.25f))
+	{
+		bAvoidingWall = !bAvoidingWall;
+		SwapTimer = 0.0f;
+	}
+	if (bAvoidingWall)
+	{
+		WantedPart = OtherPart;
+	}
+	const float WantedWay = bAvoidingWall ? -Chosen : Chosen;
+	ShoulderWay = bSnap ? WantedWay : FMath::FInterpTo(ShoulderWay, WantedWay, DeltaTime, 10.0f);
+	Char->ShoulderSideMultiplier = ShoulderWay;
 	SidePart = bSnap ? WantedPart : FMath::FInterpTo(SidePart, WantedPart, DeltaTime, 7.0f);
 
-	const FVector Shoulder = Above + Right * Side * SidePart;
+	const FVector Shoulder = Above + Right * Side * SidePart * ShoulderWay;
 	const float ShoulderNow = FreePart(*GetWorld(), Chest, Shoulder, Params);
 	ShoulderFree = bSnap || ShoulderNow < ShoulderFree ? ShoulderNow : FMath::FInterpTo(ShoulderFree, ShoulderNow, DeltaTime, 8.0f);
 	const FVector Start = FMath::Lerp(Chest, Shoulder, ShoulderFree);
@@ -226,6 +332,6 @@ void UFPSOperatorCameraComponent::UpdateCamera(float DeltaTime, bool bAiming)
 	USpringArmComponent* Boom = Char->CameraBoom;
 	Boom->bDoCollisionTest = false;  // done above
 	Boom->SetRelativeLocation(FVector(0.0f, 0.0f, Start.Z - Centre.Z));
-	Boom->SocketOffset = FVector(0.0f, Side * SidePart * ShoulderFree, 0.0f);
+	Boom->SocketOffset = FVector(0.0f, Side * SidePart * ShoulderFree * ShoulderWay, 0.0f);
 	Boom->TargetArmLength = Arm * ArmFree;
 }

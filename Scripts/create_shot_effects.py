@@ -35,6 +35,14 @@ if missing("M_FX_Spark"):
     g = Graph("M_FX_Spark", shading_model=UNLIT)
     g.done(emissive_color=g.code(F3, "return lerp(float3(0.9, 0.10, 0.01), float3(7.0, 3.6, 1.1), saturate(Heat * Heat * 1.2));", Heat=g.instance(0, 1.0)))
 
+# Empty case: brass that has been through a gun, or the red plastic of a shotgun shell. Data: shotgun (1) or not (0).
+if missing("M_FX_Case"):
+    g = Graph("M_FX_Case")
+    shell = g.instance(0, 0.0)
+    g.done(base_color=g.code(F3, "return lerp(float3(0.72, 0.47, 0.17), float3(0.30, 0.018, 0.014), Shell);", Shell=shell),
+           metallic=g.code(F1, "return 1 - Shell;", Shell=shell),
+           roughness=g.code(F1, "return lerp(0.30, 0.48, Shell);", Shell=shell))
+
 # Tracer: the same colours as before, but glowing. Lit brass is invisible at night.
 if missing("M_FX_Tracer"):
     g = Graph("M_FX_Tracer", shading_model=UNLIT)

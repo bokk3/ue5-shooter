@@ -181,6 +181,7 @@ Add these to a launcher or a test with `-Extra`.
 | `-NFGfxPretend` | Show the settings as a strong PC would see them |
 | `-NFFullQuality` | Keep the heavy effects on integrated graphics |
 | `-NFCam=Standing:175,56,178;Aiming:125,52,170;Narrow:125,38` | Other camera framings without a build: arm length, side and height above the feet (`UFPSOperatorCameraComponent`) |
+| `-NFMag=0.12,0.22,0.32,0.36,0.62` | Other moments for the magazine during a reload, as parts of the reload: pull, let go, fetch, earliest in, latest in (`UFPSMagazineComponent`) |
 | `-NFCamDebug=<yaw>,<pitch>,<distance>` | Camera turns around the operator |
 | `-NFGripLog` | Logs how well gun, aim and left hand line up |
 | `-NFWearSet=A,B`, `-NFWear=<name>:<values>`, `-NFWearShots` | Try gear and its position |
