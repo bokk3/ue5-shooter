@@ -10,7 +10,7 @@
 #include "Weapons/FPSWeaponDataAsset.h"
 #include "Engine/Texture2D.h"
 #include "Radar/FPSRadarSubsystem.h"
-#include "Mission/FPSMissionGameMode.h"
+#include "Mission/FPSMissionTravel.h"
 #include "Economy/FPSEconomySubsystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -59,6 +59,12 @@ public:
 		const float ScreenW = ScreenSize.X;
 		const float ScreenH = ScreenSize.Y;
 		if (ScreenW <= 40.0f || ScreenH <= 40.0f) return LayerId;
+
+		if (FPSMissionTravel::IsInMission(OwningHUD))
+		{
+			OwningHUD->MissionHud.Paint(*OwningHUD, AllottedGeometry, OutDrawElements, LayerId);
+			return LayerId + 8;
+		}
 
 		const FSlateBrush* WhiteBrush = FAppStyle::Get().GetBrush("WhiteBrush");
 		const FSlateResourceHandle ResourceHandle = WhiteBrush->GetRenderingResource();
@@ -235,9 +241,6 @@ public:
 
 		}
 
-		// A mission shows its objective in that corner (UFPSMissionWidget), and has no contracts or sectors.
-		const AFPSMissionGameMode* Mission = OwningHUD->GetWorld() ? OwningHUD->GetWorld()->GetAuthGameMode<AFPSMissionGameMode>() : nullptr;
-		if (!Mission)
 		{
 			const float Margin = 18.0f * HUDScale;
 			// Top-Right Floating AR Telemetry Link (Frameless, Scaled 1.20x)
@@ -420,14 +423,6 @@ public:
 			{ bIsCoastalOps ? FVector(0.0f, -500.0f, 425.0f)  : FVector(0.0f, 0.0f, 200.0f),         TEXT("B"), FLinearColor(1.0f, 0.70f, 0.0f, 0.95f) },
 			{ bIsCoastalOps ? FVector(0.0f, -5800.0f, 265.0f) : FVector(1400.0f, 1000.0f, 175.0f),   TEXT("C"), FLinearColor(0.0f, 0.95f, 0.78f, 0.95f) }
 		};
-		if (Mission)
-		{
-			Objectives.Reset();
-			if (Mission->GetView().bHasMarker)
-			{
-				Objectives.Add({ Mission->GetView().Marker, TEXT(""), FLinearColor(1.0f, 0.66f, 0.18f, 0.95f) });
-			}
-		}
 
 		for (const auto& Obj : Objectives)
 		{
@@ -616,7 +611,7 @@ public:
 			FLinearColor(0.0f, 0.16f, 0.22f, 0.30f), FLinearColor(0.0f, 0.08f, 0.12f, 0.0f), 0);
 		DrawLine(CalloutX - 6.0f * HUDScale, CalloutY - 2.0f * HUDScale, CalloutX - 11.0f * HUDScale, CalloutY + 18.0f * HUDScale, 2.2f * HUDScale, TealPrimary, 2);
 		DrawGlowText(CalloutX, CalloutY,
-			FString::Printf(TEXT("%s // [%+03.0fm, %+03.0fm]"), Mission ? *Mission->GetView().AreaName : bIsCoastalOps ? TEXT("FAVELA // BAÍA BRAVA") : TEXT("FAVELA // ROCHA VELHA"), OwningHUD->PlayerLocation.X / 100.0f, OwningHUD->PlayerLocation.Y / 100.0f),
+			FString::Printf(TEXT("%s // [%+03.0fm, %+03.0fm]"), bIsCoastalOps ? TEXT("FAVELA // BAÍA BRAVA") : TEXT("FAVELA // ROCHA VELHA"), OwningHUD->PlayerLocation.X / 100.0f, OwningHUD->PlayerLocation.Y / 100.0f),
 			FontMicro, FLinearColor(0.78f, 0.92f, 0.98f, 0.82f), 0.7f);
 
 		// =========================================================================
@@ -1701,6 +1696,11 @@ void UFPSHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 		{
 			ActiveAccolades.RemoveAt(i);
 		}
+	}
+
+	if (FPSMissionTravel::IsInMission(this))
+	{
+		MissionHud.Tick(*this, InDeltaTime);
 	}
 
 	// Update Killstreak Combo Decay

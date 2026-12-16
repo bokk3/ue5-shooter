@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Economy/FPSEconomySubsystem.h"
+#include "Mission/FPSMissionHud.h"
 #include "FPSHUDWidget.generated.h"
 
 class AFPSCharacter;
@@ -270,5 +271,9 @@ private:
 	TWeakObjectPtr<AFPSCharacter> OwningCharacter;
 
 	TSharedPtr<SFPSHUDWidget> SlateHUDWidget;
+
+public:
+	/** Drawn instead of all of the above during a mission. */
+	FFPSMissionHud MissionHud;
 };
 

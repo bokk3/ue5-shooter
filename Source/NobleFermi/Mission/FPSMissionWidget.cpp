@@ -93,15 +93,15 @@ public:
 
 		const bool bPlaying = !View.bWon && !View.bPlayerDead;
 
-		// Objective, top right.
+		// Objective, top right: bright when it is new, then out of the way.
 		if (bPlaying && !View.Objective.IsEmpty())
 		{
-			const float Alpha = FMath::Clamp(View.ObjectiveAge / 0.6f, 0.0f, 1.0f);
-			const float Right = Size.X - 26.0f * S;
-			const float Fresh = 1.0f - FMath::Clamp((View.ObjectiveAge - 4.0f) / 1.5f, 0.0f, 1.0f);
-			const FVector2f Extent = Text(View.Objective, Right, 36.0f * S, Font("Bold", 11), FMath::Lerp(WithAlpha(White, Alpha), WithAlpha(Amber, Alpha), Fresh), 1.0f, 2);
-			Text(TEXT("OBJECTIVE"), Right, 20.0f * S, Font("Bold", 7), WithAlpha(Amber, Alpha * 0.9f), 1.0f, 2);
-			Box(Right - Extent.X, 56.0f * S, Extent.X, 1.5f * S, WithAlpha(Amber, Alpha * (0.35f + 0.5f * Fresh)), 1);
+			const float Right = Size.X - 34.0f * S;
+			const float Fresh = 1.0f - FMath::Clamp((View.ObjectiveAge - 6.0f) / 1.5f, 0.0f, 1.0f);
+			const float Alpha = FMath::Clamp(View.ObjectiveAge / 0.6f, 0.0f, 1.0f) * FMath::Lerp(0.6f, 1.0f, Fresh);
+			const FVector2f Extent = Text(View.Objective, Right, 42.0f * S, Font("Bold", 15), FMath::Lerp(WithAlpha(White, Alpha), WithAlpha(Amber, Alpha), Fresh), 1.0f, 2);
+			Text(TEXT("OBJECTIVE"), Right, 24.0f * S, Font("Bold", 9), WithAlpha(Amber, Alpha * 0.9f), 1.0f, 2);
+			Box(Right - Extent.X, 68.0f * S, Extent.X, 1.5f * S, WithAlpha(Amber, Alpha * (0.35f + 0.5f * Fresh)), 1);
 		}
 
 		// Marker in the world.
@@ -110,25 +110,34 @@ public:
 			FVector2D Screen;
 			const FVector ToMarker = View.Marker - PC->PlayerCameraManager->GetCameraLocation();
 			const bool bAhead = FVector::DotProduct(ToMarker, PC->PlayerCameraManager->GetCameraRotation().Vector()) > 0.0f;
-			if (bAhead && UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, View.Marker, Screen, true))
+			const float Margin = 60.0f * S;
+			if (!bAhead)
 			{
-				const float Margin = 60.0f * S;
+				// Behind you: an arrow at the side to turn to. There is no compass to find it with.
+				const bool bRight = FVector::DotProduct(ToMarker, FRotationMatrix(PC->PlayerCameraManager->GetCameraRotation()).GetUnitAxis(EAxis::Y)) > 0.0f;
+				const float Way = bRight ? 1.0f : -1.0f;
+				const FVector2f Tip(bRight ? Size.X - Margin * 0.6f : Margin * 0.6f, Size.Y * 0.5f);
+				Lines({ Tip + FVector2f(-10.0f * Way, -12.0f) * S, Tip, Tip + FVector2f(-10.0f * Way, 12.0f) * S }, WithAlpha(Amber, 0.95f), 3.0f * S, 2);
+				Text(FString::Printf(TEXT("%.0f m"), ToMarker.Size() / 100.0f), Tip.X - 18.0f * Way * S, Tip.Y - 9.0f * S, Font("Bold", 10), WithAlpha(White, 0.85f), bRight ? 1.0f : 0.0f, 2);
+			}
+			else if (UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, View.Marker, Screen, true))
+			{
 				const FVector2f P(FMath::Clamp((float)Screen.X, Margin, Size.X - Margin), FMath::Clamp((float)Screen.Y, Margin, Size.Y - Margin));
 				const float R = 7.0f * S;
 				Lines({ P + FVector2f(0, -R), P + FVector2f(R, 0), P + FVector2f(0, R), P + FVector2f(-R, 0), P + FVector2f(0, -R) }, WithAlpha(Amber, 0.95f), 2.0f * S, 2);
-				Text(FString::Printf(TEXT("%.0f m"), ToMarker.Size() / 100.0f), P.X, P.Y + 10.0f * S, Font("Bold", 8), WithAlpha(White, 0.85f), 0.5f, 2);
+				Text(FString::Printf(TEXT("%.0f m"), ToMarker.Size() / 100.0f), P.X, P.Y + 11.0f * S, Font("Bold", 10), WithAlpha(White, 0.85f), 0.5f, 2);
 			}
 		}
 
-		// Detection, under the compass.
+		// Detection, top centre.
 		if (bPlaying && (View.Detection > 0.02f || View.bInFight))
 		{
-			const float W = 150.0f * S;
-			const float Y = 92.0f * S;
+			const float W = 190.0f * S;
+			const float Y = 46.0f * S;
 			const FLinearColor Color = View.bInFight ? Red : FMath::Lerp(White, Amber, View.Detection);
-			Box(CenterX - W * 0.5f, Y, W, 4.0f * S, WithAlpha(Black, 0.5f), 1);
-			Box(CenterX - W * 0.5f * View.Detection, Y, W * View.Detection, 4.0f * S, WithAlpha(Color, 0.95f), 2);
-			Text(View.bInFight ? TEXT("COMPROMISED") : TEXT("BEING SEEN"), CenterX, Y + 7.0f * S, Font("Bold", 7), WithAlpha(Color, 0.9f), 0.5f, 2);
+			Box(CenterX - W * 0.5f, Y, W, 6.0f * S, WithAlpha(Black, 0.5f), 1);
+			Box(CenterX - W * 0.5f * View.Detection, Y, W * View.Detection, 6.0f * S, WithAlpha(Color, 0.95f), 2);
+			Text(View.bInFight ? TEXT("COMPROMISED") : TEXT("BEING SEEN"), CenterX, Y + 10.0f * S, Font("Bold", 11), WithAlpha(Color, 0.9f), 0.5f, 2);
 		}
 
 		// Goal in reach: prompt with a progress bar.
@@ -136,18 +145,18 @@ public:
 		{
 			const float W = 240.0f * S;
 			const float Y = Size.Y * 0.68f;
-			Text(FString::Printf(TEXT("[E]  %s"), *View.GoalPrompt), CenterX, Y, Font("Bold", 12), White, 0.5f, 2);
+			Text(FString::Printf(TEXT("[E]  %s"), *View.GoalPrompt), CenterX, Y - 4.0f * S, Font("Bold", 15), White, 0.5f, 2);
 			Box(CenterX - W * 0.5f, Y + 24.0f * S, W, 5.0f * S, WithAlpha(Black, 0.6f), 1);
 			Box(CenterX - W * 0.5f, Y + 24.0f * S, W * View.GoalProgress, 5.0f * S, Amber, 2);
 		}
 		else if (bPlaying && !View.UsePrompt.IsEmpty())
 		{
-			Text(View.UsePrompt, CenterX, Size.Y * 0.68f, Font("Bold", 11), WithAlpha(White, 0.9f), 0.5f, 2);
+			Text(View.UsePrompt, CenterX, Size.Y * 0.68f, Font("Bold", 14), WithAlpha(White, 0.9f), 0.5f, 2);
 		}
 		if (bPlaying && View.HoldRemaining >= 0.0f)
 		{
-			Text(View.bHoldPaused ? View.StayText : View.GoalPrompt, CenterX, 122.0f * S, Font("Bold", 10), View.bHoldPaused ? Red : White, 0.5f, 2);
-			Text(ClockText(View.HoldRemaining), CenterX, 136.0f * S, Font("Bold", 24), View.bHoldPaused ? Red : Amber, 0.5f, 2);
+			Text(View.bHoldPaused ? View.StayText : View.GoalPrompt, CenterX, 84.0f * S, Font("Bold", 13), View.bHoldPaused ? Red : White, 0.5f, 2);
+			Text(ClockText(View.HoldRemaining), CenterX, 104.0f * S, Font("Bold", 28), View.bHoldPaused ? Red : Amber, 0.5f, 2);
 		}
 
 		// Area name when entering a zone.
@@ -160,7 +169,7 @@ public:
 		const float ToastAlpha = Envelope(View.ToastAge, 0.2f, 2.0f, 0.6f);
 		if (ToastAlpha > 0.0f && !View.bWon)
 		{
-			Text(View.Toast, CenterX, Size.Y * 0.78f, Font("Bold", 10), WithAlpha(Amber, ToastAlpha), 0.5f, 2);
+			Text(View.Toast, CenterX, Size.Y * 0.78f, Font("Bold", 13), WithAlpha(Amber, ToastAlpha), 0.5f, 2);
 		}
 
 		// Opening: title on black, then the controls the menu doesn't explain.
@@ -175,7 +184,7 @@ public:
 		const float HintAlpha = bPlaying ? Envelope(View.MissionAge - 8.0f, 1.0f, 10.0f, 1.5f) : 0.0f;
 		if (HintAlpha > 0.0f)
 		{
-			Text(TEXT("[N] NIGHT VISION     [F] FLASHLIGHT     HOLD [G] FRAG     HOLD [T] FLASHBANG     CROUCH TO STAY UNSEEN"), CenterX, Size.Y * 0.84f, Font("Bold", 9), WithAlpha(White, HintAlpha * 0.9f), 0.5f, 2);
+			Text(TEXT("[N] NIGHT VISION     [F] FLASHLIGHT     HOLD [G] FRAG     HOLD [T] FLASHBANG     CROUCH TO STAY UNSEEN"), CenterX, Size.Y * 0.84f, Font("Bold", 11), WithAlpha(White, HintAlpha * 0.9f), 0.5f, 2);
 		}
 
 		if (View.bPlayerDead)
