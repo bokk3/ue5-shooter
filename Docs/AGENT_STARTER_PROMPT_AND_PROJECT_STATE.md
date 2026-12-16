@@ -95,6 +95,13 @@ One game module, `Source/NobleFermi`, and a small editor module, `NobleFermiEdit
 | `AFPSMissionAtmosphere`, `AFPSMissionRoom` | Light, fog, rain, sound and music per place |
 | `FPSMissionSetPieces.h` | Door, steam, water, sound, ship motion |
 | `AFPSMissionRoute` | The way the test bot walks |
+| `FFPSMissionInfo` (`FPSMissionList`) | The eight missions as the menu shows them. A mission lights up when its level exists |
+| `UFPSCampaignSave` | `Saved/SaveGames/Campaign.sav`: the loadout, finished missions and best times. `-unattended` runs use `CampaignTest` |
+
+**The loadout** (`Inventory/FPSLoadout`): at most two large guns, a pistol, a blade, one frag and one flashbang. The mission gives it to the player with
+`UFPSInventoryComponent::UseLoadout`; guards, the range and multiplayer keep the three fixed guns. The weapon wheel shows only what you carry once a
+loadout is used. `X` swings the blade (`UFPSMeleeComponent`). Not finished for network clients: holding the blade, because
+`AFPSCharacter::ServerEquipWeaponSlot` only accepts the first three slots.
 
 A level is a Python script that places these, best through `Scripts/Mission/level_kit.py`.
 
@@ -116,7 +123,7 @@ Old documents and some names in the code promise more than there is.
 | You may read | The truth |
 |---|---|
 | "128-tick authoritative server" | Was never built. Listen server only |
-| "Slide, shoulder swap (V), melee" | The code exists, but is not connected on the current operator |
+| "Slide, shoulder swap (V)" | The code exists, but is not connected on the current operator |
 | "Ballistic dive with body tilt" | The movement works, the pose does not |
 | "21-bone `SK_BaseMale`, procedural NF-98, AK-47" | The old body and guns. The decoy still uses that body |
 | "Server browser" | The list is made up |
@@ -144,6 +151,8 @@ All from the project folder, in PowerShell.
 | Bot plays a mission | `.\Scripts\Mission\test_mission.ps1 -Map <map> -Mode Play` |
 | Pictures of a mission | `.\Scripts\Mission\test_mission.ps1 -Map <map> -Mode Tour` |
 | From menu to mission and back | `.\Scripts\Mission\test_menu_start.ps1` |
+| Pictures of the single-player and loadout screens | `.\Scripts\Menu\test_loadout.ps1 -Mode Menu [-Mission 2]` |
+| Loadout, weapon wheel and blade in the mission | `.\Scripts\Menu\test_loadout.ps1 -Mode Game [-Loadout <ids>]` |
 | Every graphics switch, pictures and fps | `.\Scripts\Mission\test_graphics.ps1` |
 | Every basic action, from the player's camera and the side, with sheets | `.\Scripts\test_actions.ps1 -Label <name> [-Compare before]` |
 | Shots frame by frame (`-Grenades` for grenades) | `.\Scripts\test_shot.ps1` |
@@ -163,6 +172,7 @@ Add these to a launcher or a test with `-Extra`.
 |---|---|
 | `-NFMissionPlay`, `-NFMissionTour` | Bot plays, camera tour |
 | `-NFMissionZone=<n>` | Start at leg n |
+| `-NFLoadout=<ids>` | Another loadout for this run, in slot order with empty slots allowed: `W02_VK74,,W07_Kestrel357,W10_Machete,,W09_Stun9` |
 | `-NFMissionDie`, `-NFMissionNades`, `-NFMissionNight` | The bot dies twice, throws grenades, uses night vision |
 | `-NFMissionToMenu` | The bot goes back to the menu after winning |
 | `-NFActionTest` | Pictures of every basic action from the player's camera and from the side, on `L_Range`. Run it with `Scripts\test_actions.ps1` |
@@ -180,6 +190,9 @@ Add these to a launcher or a test with `-Extra`.
 ---
 
 ## 6. Making content
+
+**Menu pictures:** `python Scripts/Menu/make_menu_art.py Saved/MenuArt` draws the mission posters and weapon icons, `python Scripts/Menu/make_blade_audio.py`
+makes the blade's sounds, and `Scripts/Menu/import_menu_art.py` (tag `MenuArt`) imports both.
 
 | You need | Do this |
 |---|---|

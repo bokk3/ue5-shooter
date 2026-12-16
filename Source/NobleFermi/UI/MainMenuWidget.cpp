@@ -47,7 +47,11 @@
 #include "Styling/CoreStyle.h"
 
 #include "Misc/CommandLine.h"
+#include "Mission/FPSCampaignSave.h"
+#include "Mission/FPSMissionList.h"
 #include "Mission/FPSMissionTravel.h"
+#include "UI/SFPSCampaignPanel.h"
+#include "UI/SFPSLoadoutPanel.h"
 #include "TimerManager.h"
 
 #include "Economy/FPSEconomySubsystem.h"
@@ -2767,7 +2771,7 @@ void UMainMenuWidget::PlayTacticalFeedbackSound(bool bIsClick)
 	}
 }
 
-namespace { void OpenMission(UUserWidget* Widget); }
+namespace { void OpenMission(UUserWidget* Widget, const FFPSMissionInfo& Mission); }
 
 void UMainMenuWidget::NativeConstruct()
 
@@ -2775,11 +2779,11 @@ void UMainMenuWidget::NativeConstruct()
 
 	Super::NativeConstruct();
 
-	// -NFMenuMission: press PLAY: MARE ESCURA after 15 seconds, to test the way from the menu into the mission.
+	// -NFMenuMission: start the first mission after 15 seconds, to test the way from the menu into the mission.
 	if (FParse::Param(FCommandLine::Get(), TEXT("NFMenuMission")))
 	{
 		FTimerHandle Handle;
-		GetWorld()->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]() { OpenMission(this); }), 15.0f, false);
+		GetWorld()->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]() { OpenMission(this, FFPSMissionInfo::GetAll()[0]); }), 15.0f, false);
 	}
 
 	if (!TransitionSound)
@@ -3007,15 +3011,18 @@ namespace
 			TEXT("game=/Script/NobleFermi.FPSMultiplayerGameMode?Theater=Range?Bots=0"));
 	}
 
-	/** Opens the single-player mission (Scripts/Mission/create_mission_map.py). */
-	void OpenMission(UUserWidget* Widget)
+	/** Starts a single-player mission, with the loadout from the save game. */
+	void OpenMission(UUserWidget* Widget, const FFPSMissionInfo& Mission)
 	{
+		UFPSCampaignSave& Save = UFPSCampaignSave::Get();
+		Save.LastMission = Mission.Id;
+		Save.Save();
 		if (APlayerController* PC = Widget->GetOwningPlayer())
 		{
 			PC->SetInputMode(FInputModeGameOnly());
 			PC->bShowMouseCursor = false;
 		}
-		FPSMissionTravel::OpenMission(Widget);
+		FPSMissionTravel::OpenMission(Widget, Mission.GetMap());
 	}
 }
 
@@ -3142,54 +3149,33 @@ TSharedRef<SWidget> UMainMenuWidget::RebuildWidget()
 						.Padding(FMargin(6.0f, 14.0f))
 						[
 							SNew(SVerticalBox)
-							// 01: DEPLOYMENT (Mission Selection & Briefing)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								MakeMockupSideNavItem(TEXT("01"), 0, TEXT("DEPLOYMENT"), TEXT("MISSION SELECTION & BRIEFING"), EFPSMenuSection::Play, TabIndicatorPlay)
+								MakeMockupSideNavItem(TEXT("01"), 0, TEXT("SINGLE PLAYER"), TEXT("THE CAMPAIGN // EIGHT MISSIONS"), EFPSMenuSection::Campaign, TabIndicatorPlay)
 							]
-							// 02: CHARACTER & LOADOUT (Operator Customization)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								MakeMockupSideNavItem(TEXT("02"), 1, TEXT("CHARACTER & LOADOUT"), TEXT("OPERATOR CUSTOMIZATION"), EFPSMenuSection::Customization, TabIndicatorOperator)
+								MakeMockupSideNavItem(TEXT("02"), 3, TEXT("DEPLOYMENT"), TEXT("SKIRMISH & MULTIPLAYER"), EFPSMenuSection::Play, TabIndicatorPlay)
 							]
-							// 03: ARSENAL (Weapons & Gear)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								MakeMockupSideNavItem(TEXT("03"), 2, TEXT("ARSENAL"), TEXT("WEAPONS & GEAR"), EFPSMenuSection::Loadout, TabIndicatorGunsmith)
+								MakeMockupSideNavItem(TEXT("03"), 1, TEXT("CHARACTER"), TEXT("OPERATOR CUSTOMIZATION"), EFPSMenuSection::Customization, TabIndicatorOperator)
 							]
-							// 04: TACTICAL MAP (Intel & Strategy / Server Browser)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								MakeMockupSideNavItem(TEXT("04"), 3, TEXT("TACTICAL MAP"), TEXT("INTEL & STRATEGY"), EFPSMenuSection::ServerBrowser, MWTheme::TabIndicatorServerBrowser)
+								MakeMockupSideNavItem(TEXT("04"), 2, TEXT("LOADOUT"), TEXT("WEAPONS & GEAR"), EFPSMenuSection::Loadout, TabIndicatorGunsmith)
 							]
-							// 05: OPERATIONS (Campaign Progression / Bounties & Vault)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								MakeMockupSideNavItem(TEXT("05"), 4, TEXT("OPERATIONS"), TEXT("CAMPAIGN PROGRESSION"), EFPSMenuSection::DailyRewards, TabIndicatorDailyRewards)
+								MakeMockupSideNavItem(TEXT("05"), 3, TEXT("TACTICAL MAP"), TEXT("INTEL & STRATEGY"), EFPSMenuSection::ServerBrowser, MWTheme::TabIndicatorServerBrowser)
 							]
-							// 06: SYSTEM OPTIONS (Graphics / Audio / Controls)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								MakeMockupSideNavItem(TEXT("06"), 5, TEXT("SYSTEM OPTIONS"), TEXT("GRAPHICS / AUDIO / CONTROLS"), EFPSMenuSection::Settings, TabIndicatorSettings)
+								MakeMockupSideNavItem(TEXT("06"), 4, TEXT("OPERATIONS"), TEXT("REWARDS & BOUNTIES"), EFPSMenuSection::DailyRewards, TabIndicatorDailyRewards)
 							]
-							// Single-player mission: night jungle, favela, boat out
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								SNew(SFPSInteractiveNavRowWidget)
-								.Section(EFPSMenuSection::Home)
-								.NumStr(TEXT("07"))
-								.IconIndex(0)
-								.Title(TEXT("PLAY: MARÉ ESCURA"))
-								.Subtitle(TEXT("SOLO MISSION // JUNGLE TO SEA"))
-								.ShowBottomDivider(true)
-								.IsSelected(false)
-								.OnClicked_Lambda([this]()
-								{
-									OpenMission(this);
-									return FReply::Handled();
-								})
-								.SparkOverlay(SparkOverlay)
-								.MenuWidget(this)
+								MakeMockupSideNavItem(TEXT("07"), 5, TEXT("SYSTEM OPTIONS"), TEXT("GRAPHICS / AUDIO / CONTROLS"), EFPSMenuSection::Settings, TabIndicatorSettings)
 							]
 							// 08: ASSET GALLERY (walk every imported model at real scale; opens L_AssetGallery)
 							+ SVerticalBox::Slot().AutoHeight()
@@ -3263,11 +3249,25 @@ TSharedRef<SWidget> UMainMenuWidget::RebuildWidget()
 					SAssignNew(ContentSwitcher, SWidgetSwitcher)
 					.WidgetIndex(0)
 					+ SWidgetSwitcher::Slot() [ BuildTacticalLobbyView() ]               // 0: Arrival Home (Unobstructed 3D Operator + Right Mission Briefing Panel)
-					+ SWidgetSwitcher::Slot() [ BuildGunsmithView() ]                    // 1: 03 Arsenal / Gunsmith
+					+ SWidgetSwitcher::Slot()                                            // 1: Loadout
+					[
+						SAssignNew(LoadoutPanel, SFPSLoadoutPanel)
+						.OnDone_Lambda([this]() { NavigateToSection(EFPSMenuSection::Campaign); })
+					]
 					+ SWidgetSwitcher::Slot() [ BuildServerBrowserView() ]               // 2: 04 Tactical Map & Network
 					+ SWidgetSwitcher::Slot() [ BuildSettingsView() ]                    // 3: 06 System Options
 					+ SWidgetSwitcher::Slot() [ BuildDailyRewardsView() ]                // 4: 05 Operations / Armory Vault
-					+ SWidgetSwitcher::Slot() [ BuildOperatorCustomizationSubmenuView() ] // 5: 02 Character & Loadout
+					+ SWidgetSwitcher::Slot() [ BuildOperatorCustomizationSubmenuView() ] // 5: Character
+					+ SWidgetSwitcher::Slot()                                            // 6: Single player
+					[
+						SAssignNew(CampaignPanel, SFPSCampaignPanel)
+						.OnPlay_Lambda([this](const FFPSMissionInfo& Mission) { OpenMission(this, Mission); })
+						.OnLoadout_Lambda([this](EFPSLoadoutSlot Chosen)
+						{
+							LoadoutPanel->SelectSlot(Chosen);
+							NavigateToSection(EFPSMenuSection::Loadout);
+						})
+					]
 				]
 			]
 			// Zone 3: Bottom Chamfered Telemetry & Motto Footer Bar
@@ -3488,7 +3488,7 @@ TSharedRef<SWidget> UMainMenuWidget::BuildHeader()
 				.ButtonStyle(FAppStyle::Get(), "SimpleButton")
 				.OnClicked_Lambda([this]()
 				{
-					NavigateToSection(EFPSMenuSection::Customization);
+					NavigateToSection(EFPSMenuSection::Loadout);
 					return FReply::Handled();
 				})
 				[
@@ -3904,7 +3904,7 @@ TSharedRef<SWidget> UMainMenuWidget::BuildLeftBlade()
 			[
 				MakeMockupActionPill(TEXT("LOADOUT"), [this]()
 				{
-					NavigateToSection(EFPSMenuSection::Customization);
+					NavigateToSection(EFPSMenuSection::Loadout);
 					return FReply::Handled();
 				})
 			]
@@ -5499,260 +5499,6 @@ TSharedRef<SWidget> UMainMenuWidget::BuildRightBlade()
 		];
 }
 
-TSharedRef<SWidget> UMainMenuWidget::BuildGunsmithView()
-
-{
-
-	auto MakeArchetypeBtn = [this](int32 Idx, const FString& Name, const FString& Weapon, const FString& Role) -> TSharedRef<SWidget>
-
-	{
-
-		return SNew(SBox)
-
-			.HeightOverride(52.0f)
-
-			.Padding(0.0f, 0.0f, 0.0f, 6.0f)
-
-			[
-
-				SNew(SButton)
-
-				.ButtonColorAndOpacity(FLinearColor::Transparent)
-
-				.ContentPadding(0.0f)
-
-				.OnClicked_Lambda([this, Idx]() { return HandleSelectArchetype(Idx); })
-
-				[
-
-					SNew(SBorder)
-
-					.BorderBackgroundColor(MWTheme::GlassBorder)
-
-					.BorderImage(FAppStyle::Get().GetBrush("WhiteBrush"))
-
-					.Padding(1.0f)
-
-					[
-
-						SNew(SBorder)
-
-						.BorderBackgroundColor(MWTheme::DarkGlassCard)
-
-						.BorderImage(FAppStyle::Get().GetBrush("WhiteBrush"))
-
-						.Padding(12.0f, 6.0f)
-
-						[
-
-							SNew(SHorizontalBox)
-
-							+ SHorizontalBox::Slot()
-
-							.FillWidth(1.0f)
-
-							.VAlign(VAlign_Center)
-
-							[
-
-								SNew(SVerticalBox)
-
-								+ SVerticalBox::Slot()
-
-								.AutoHeight()
-
-								[
-
-									SNew(STextBlock)
-
-									.Text(FText::FromString(Name))
-
-									.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
-
-									.ColorAndOpacity(MWTheme::TextPrimary)
-
-								]
-
-								+ SVerticalBox::Slot()
-
-								.AutoHeight()
-
-								.Padding(0.0f, 2.0f, 0.0f, 0.0f)
-
-								[
-
-									SNew(STextBlock)
-
-									.Text(FText::FromString(Weapon + TEXT(" // ") + Role))
-
-									.Font(FCoreStyle::GetDefaultFontStyle("Regular", 8))
-
-									.ColorAndOpacity(MWTheme::TextMuted)
-
-								]
-
-							]
-
-							+ SHorizontalBox::Slot()
-
-							.AutoWidth()
-
-							.VAlign(VAlign_Center)
-
-							[
-
-								SNew(STextBlock)
-
-								.Text(FText::FromString(TEXT("SELECT >")))
-
-								.Font(FCoreStyle::GetDefaultFontStyle("Bold", 8))
-
-								.ColorAndOpacity(MWTheme::CyanAccent)
-
-							]
-
-						]
-
-					]
-
-				]
-
-			];
-
-	};
-
-
-
-	return SNew(SBackgroundBlur)
-
-		.BlurStrength(14.0f)
-
-		.bApplyAlphaToBlur(true)
-
-		.Padding(0.0f)
-
-		[
-
-			SNew(SBorder)
-
-			.BorderBackgroundColor(MWTheme::DarkGlass)
-
-			.BorderImage(FAppStyle::Get().GetBrush("WhiteBrush"))
-
-			.Padding(18.0f)
-
-			[
-
-				SNew(SHorizontalBox)
-
-				// Left Archetypes List
-
-				+ SHorizontalBox::Slot()
-
-				.AutoWidth()
-
-				.Padding(0.0f, 0.0f, 20.0f, 0.0f)
-
-				[
-
-					SNew(SBox)
-
-					.WidthOverride(360.0f)
-
-					[
-
-						SNew(SVerticalBox)
-
-						+ SVerticalBox::Slot()
-
-						.AutoHeight()
-
-						.Padding(0.0f, 0.0f, 0.0f, 10.0f)
-
-						[
-
-							SNew(STextBlock)
-
-							.Text(FText::FromString(TEXT("/// GUNSMITH COMBAT LOADOUTS")))
-
-							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
-
-							.ColorAndOpacity(MWTheme::CyanAccent)
-
-						]
-
-						+ SVerticalBox::Slot().AutoHeight() [ MakeArchetypeBtn(0, TEXT("CLASS 1: ASSAULT"), TEXT("M4A1 Full-Auto Rifle"), TEXT("Jack of all Trades")) ]
-
-						+ SVerticalBox::Slot().AutoHeight() [ MakeArchetypeBtn(1, TEXT("CLASS 2: SPEC OPS STEALTH"), TEXT("MP5SD Silenced SMG"), TEXT("Ghost / Flanker")) ]
-
-						+ SVerticalBox::Slot().AutoHeight() [ MakeArchetypeBtn(2, TEXT("CLASS 3: HEAVY GUNNER"), TEXT("L86 LSW 100-Round Drum"), TEXT("Continuous Suppression")) ]
-
-						+ SVerticalBox::Slot().AutoHeight() [ MakeArchetypeBtn(3, TEXT("CLASS 4: RECON SNIPER"), TEXT("INTERVENTION .50"), TEXT("One-Shot Lethality")) ]
-
-						+ SVerticalBox::Slot().AutoHeight() [ MakeArchetypeBtn(4, TEXT("CLASS 5: RUN & GUN RUSHER"), TEXT("VECTOR .45 ACP"), TEXT("Extreme Rate of Fire")) ]
-
-					]
-
-				]
-
-				// Right Loadout & Attachment Details
-
-				+ SHorizontalBox::Slot()
-
-				.FillWidth(1.0f)
-
-				[
-
-					SNew(SBorder)
-
-					.BorderBackgroundColor(MWTheme::DarkGlassCard)
-
-					.BorderImage(FAppStyle::Get().GetBrush("WhiteBrush"))
-
-					.Padding(20.0f)
-
-					[
-
-						SNew(SScrollBox)
-
-						+ SScrollBox::Slot()
-
-						[
-
-							SAssignNew(SelectedLoadoutDetails, STextBlock)
-
-							.Text(FText::FromString(TEXT("SELECTED: CLASS 1 (ASSAULT)\n\n"
-
-								"PRIMARY: M4A1 RIFLE (Attachments: Red Dot Sight, Compensator, 40-Rnd Mag, Stippled Grip)\n"
-
-								"SECONDARY: USP .45 Tactical (Tactical Knife)\n"
-
-								"LETHAL: Frag Grenade (4.0s cookable fuse, cooking tick)\n"
-
-								"TACTICAL: Flashbang (Disorientation + LOS blinding)\n"
-
-								"PERKS: Sleight of Hand Pro | Stopping Power | Ninja Pro\n\n"
-
-								"RECOIL STATS: Kick 1.2° | ADS Speed 210ms | Effective Range 45m | Muzzle Velocity 880 m/s")))
-
-							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
-
-							.ColorAndOpacity(MWTheme::TextPrimary)
-
-						]
-
-					]
-
-				]
-
-			]
-
-		];
-
-}
-
-
-
 TSharedRef<SWidget> UMainMenuWidget::BuildServerBrowserView()
 {
 	return SNew(SBackgroundBlur)
@@ -6968,6 +6714,20 @@ void UMainMenuWidget::NavigateToSection(EFPSMenuSection Section)
 
 			break;
 
+		case EFPSMenuSection::Campaign:
+
+			TargetIndex = 6;
+
+			if (CampaignPanel.IsValid())
+
+			{
+
+				CampaignPanel->Refresh();
+
+			}
+
+			break;
+
 		case EFPSMenuSection::ServerBrowser:
 
 			TargetIndex = 2; // Server Browser View
@@ -7021,6 +6781,12 @@ void UMainMenuWidget::NavigateToSection(EFPSMenuSection Section)
 }
 
 
+
+void UMainMenuWidget::ShowMission(int32 Number)
+{
+	NavigateToSection(EFPSMenuSection::Campaign);
+	CampaignPanel->SelectMission(Number);
+}
 
 void UMainMenuWidget::UpdateTheaterCardVisuals()
 
@@ -7381,132 +7147,6 @@ FReply UMainMenuWidget::HandleQuitClicked()
 {
 
 	RequestQuit();
-
-	return FReply::Handled();
-
-}
-
-
-
-FReply UMainMenuWidget::HandleSelectArchetype(int32 ArchetypeIndex)
-
-{
-	if (PreviewActor)
-	{
-		PreviewActor->SetEquippedWeaponArchetype(ArchetypeIndex);
-	}
-
-	if (!SelectedLoadoutDetails.IsValid())
-
-	{
-
-		return FReply::Handled();
-
-	}
-
-
-
-	switch (ArchetypeIndex)
-
-	{
-
-	case 0: // Assault
-
-		SelectedLoadoutDetails->SetText(FText::FromString(TEXT("SELECTED: CLASS 1 (ASSAULT)\n\n"
-
-			"PRIMARY: M4A1 RIFLE (Attachments: Red Dot Sight, Compensator, 40-Rnd Mag, Stippled Grip)\n"
-
-			"SECONDARY: USP .45 Tactical (Tactical Knife)\n"
-
-			"LETHAL: Frag Grenade (4.0s cookable fuse, cooking tick)\n"
-
-			"TACTICAL: Flashbang (Disorientation + LOS blinding)\n"
-
-			"PERKS: Sleight of Hand Pro | Stopping Power | Ninja Pro\n\n"
-
-			"RECOIL STATS: Kick 1.2° | ADS Speed 210ms | Effective Range 45m | Muzzle Velocity 880 m/s")));
-
-		break;
-
-	case 1: // Spec Ops
-
-		SelectedLoadoutDetails->SetText(FText::FromString(TEXT("SELECTED: CLASS 2 (SPEC OPS STEALTH)\n\n"
-
-			"PRIMARY: MP5SD SUBMACHINE (Attachments: Integrated Suppressor, Subsonic Ammo, Red Laser, Skeleton Stock)\n"
-
-			"SECONDARY: Silenced M9 Pistol\n"
-
-			"LETHAL: Semtex (Sticky surface contact fuse)\n"
-
-			"TACTICAL: Smoke Grenade (Thermal block)\n"
-
-			"PERKS: Ghost Pro | Cold-Blooded | Dead Silence\n\n"
-
-			"RECOIL STATS: Kick 0.8° | ADS Speed 150ms | Effective Range 28m | Muzzle Velocity 420 m/s (SILENCED)")));
-
-		break;
-
-	case 2: // Heavy Gunner
-
-		SelectedLoadoutDetails->SetText(FText::FromString(TEXT("SELECTED: CLASS 3 (HEAVY GUNNER)\n\n"
-
-			"PRIMARY: L86 LSW LMG (Attachments: Heavy Fluted Barrel, Deployable Bipod, 100-Rnd Drum, Combat Optic)\n"
-
-			"SECONDARY: Desert Eagle .50 AE\n"
-
-			"LETHAL: Frag Grenade (Resupplied via Scavenger)\n"
-
-			"TACTICAL: Concussion Grenade (Movement suppression)\n"
-
-			"PERKS: Scavenger Pro | Stopping Power | Steady Aim Pro\n\n"
-
-			"RECOIL STATS: Kick 2.1° | ADS Speed 380ms | Effective Range 65m | Continuous Fire Suppression: 100 Rnds")));
-
-		break;
-
-	case 3: // Recon Sniper
-
-		SelectedLoadoutDetails->SetText(FText::FromString(TEXT("SELECTED: CLASS 4 (RECON SNIPER)\n\n"
-
-			"PRIMARY: INTERVENTION .50 (Attachments: Thermal 10x Scope, Match Fluted Barrel, Recoil Pad, Extended Mag)\n"
-
-			"SECONDARY: Raffica 3-Round Burst Machine Pistol\n"
-
-			"LETHAL: Claymore Anti-Personnel Laser Mine\n"
-
-			"TACTICAL: Tactical Insertion (Deployable Respawn Beacon)\n"
-
-			"PERKS: Sleight of Hand Pro | Stopping Power Pro | Ninja Pro\n\n"
-
-			"LETHALITY: One-Shot Torso & Head (0 - 150m) | ADS Speed 320ms | Bullet Speed 1150 m/s")));
-
-		break;
-
-	case 4: // Run & Gun
-
-		SelectedLoadoutDetails->SetText(FText::FromString(TEXT("SELECTED: CLASS 5 (RUN & GUN RUSHER)\n\n"
-
-			"PRIMARY: VECTOR .45 ACP (Attachments: Rapid Fire Mod, Folding Lightweight Stock, Extended Drum Mag)\n"
-
-			"SECONDARY: Model 1887 Akimbo Shotguns\n"
-
-			"LETHAL: Semtex Sticky Grenade\n"
-
-			"TACTICAL: Stun Grenade\n"
-
-			"PERKS: Marathon Pro (Unlimited Sprint) | Lightweight Pro (Faster Walk) | Commando Pro\n\n"
-
-			"FIRE RATE: 1200 RPM | ADS Speed 120ms | Sprint-Out 100ms | Extreme Close-Quarters Dominance")));
-
-		break;
-
-	default:
-
-		break;
-
-	}
-
-
 
 	return FReply::Handled();
 

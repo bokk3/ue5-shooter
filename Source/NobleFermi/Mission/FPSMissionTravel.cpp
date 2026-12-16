@@ -66,11 +66,11 @@ namespace
 	}
 }
 
-void FPSMissionTravel::OpenMission(const UObject* Context)
+void FPSMissionTravel::OpenMission(const UObject* Context, const FString& Map)
 {
-	if (!OpenInNewProcess(MissionMap, MissionMode))
+	if (!OpenInNewProcess(*Map, MissionMode))
 	{
-		UGameplayStatics::OpenLevel(Context, FName(MissionMap), true, MissionMode);
+		UGameplayStatics::OpenLevel(Context, FName(*Map), true, MissionMode);
 	}
 }
 

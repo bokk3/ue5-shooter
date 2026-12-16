@@ -228,6 +228,14 @@ public:
 	float FermiDecoyTimeRemaining = 0.0f;
 	float FermiDecoyCooldownRemaining = 0.0f;
 	int32 LethalCount = 0;
+	bool bBladeInHand = false;
+	bool bHasBlade = false;
+
+	/** The weapon in hand, from the loadout screen's pictures. */
+	UPROPERTY()
+	TObjectPtr<class UTexture2D> WeaponPicture;
+	FSlateBrush WeaponPictureBrush;
+	TWeakObjectPtr<class UFPSWeaponDataAsset> WeaponPictureOwner;
 	int32 TacticalCount = 0;
 	float CookRemaining = -1.0f;
 	float QuantumSwapFlashAlpha = 0.0f;

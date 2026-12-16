@@ -1,4 +1,4 @@
-# The whole round trip: main menu -> PLAY: MARE ESCURA -> the bot plays the mission, dies twice, wins -> back to the menu.
+# The whole round trip: main menu -> the first mission -> the bot plays the mission, dies twice, wins -> back to the menu.
 # On Intel graphics each step is a new game process (see FPSMissionTravel.cpp), so this follows the child processes.
 #   Scripts\Mission\test_menu_start.ps1 [-Minutes 20]
 param([double]$Minutes = 20)

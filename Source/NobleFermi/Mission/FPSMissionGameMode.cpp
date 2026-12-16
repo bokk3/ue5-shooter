@@ -2,6 +2,8 @@
 #include "Mission/FPSGuardBrainComponent.h"
 #include "Mission/FPSMissionActors.h"
 #include "Mission/FPSMissionSetPieces.h"
+#include "Mission/FPSCampaignSave.h"
+#include "Mission/FPSMissionList.h"
 #include "Mission/FPSMissionTravel.h"
 #include "Mission/FPSMissionWidget.h"
 #include "Camera/CameraActor.h"
@@ -42,7 +44,7 @@ namespace
 	constexpr float CorpseSeconds = 25.0f;
 	constexpr int32 MaxBodies = 6;
 	constexpr int32 LootAmmo = 30;
-	constexpr int32 MaxGrenades = 3;       // of each kind; a checkpoint gives one of each back, a body sometimes one
+	constexpr int32 MaxGrenades = FFPSLoadout::MaxThrowables;  // of each kind; a checkpoint gives one of each back, a body sometimes one
 	constexpr float LootGrenadeChance = 0.3f;
 	constexpr float LootRange = 170.0f;
 	constexpr float InteractRange = 260.0f;
@@ -190,7 +192,7 @@ void AFPSMissionGameMode::FinishRestartPlayer(AController* NewPlayer, const FRot
 	Player->UseLevelExposure();  // the moods and night vision set it
 	UE_LOG(LogTemp, Log, TEXT("[Mission] player in at %s, zone %d, health %.0f, weapon %s"), *Player->GetActorLocation().ToCompactString(), CurrentZone,
 		Player->GetHealthComponent()->GetCurrentHealth(), *GetNameSafe(Player->GetCurrentWeapon()));
-	Player->GetEquipmentComponent()->SetCapacity(MaxGrenades, MaxGrenades);
+	Player->InventoryComponent->UseLoadout(UFPSCampaignSave::Get().Loadout);
 	View.bPlayerDead = false;
 	LastHealth = 100.0f;
 	HealDelay = 0.0f;
@@ -404,7 +406,9 @@ void AFPSMissionGameMode::HandleBotKilled(AFPSCharacter* DeadBot, AActor* Killer
 	++View.Kills;
 	FCorpse& Corpse = Corpses.AddDefaulted_GetRef();
 	Corpse.Body = DeadBot;
-	OnKillfeedEvent.Broadcast(TEXT("YOU"), DeadBot->GetBotCallsign(), DeadBot->WasHitByBlast() ? TEXT("M67 FRAG") : TEXT("NF-98 CARBINE"), false);
+	const AFPSCharacter* Player = GetPlayer();
+	const FString Weapon = Player && Player->GetCurrentWeapon() ? Player->GetCurrentWeapon()->GetWeaponName().ToUpper() : FString();
+	OnKillfeedEvent.Broadcast(TEXT("YOU"), DeadBot->GetBotCallsign(), DeadBot->WasHitByBlast() ? FString(TEXT("M67 FRAG")) : Weapon, false);
 	UE_LOG(LogTemp, Log, TEXT("[Mission] %s down (%d kills, %d guards left)"), *DeadBot->GetBotCallsign(), View.Kills, Guards.Num());
 }
 
@@ -423,6 +427,10 @@ void AFPSMissionGameMode::Win()
 	View.WonAge = 0.0f;
 	View.HoldRemaining = -1.0f;
 	UE_LOG(LogTemp, Log, TEXT("[Mission] MISSION COMPLETE in %.0fs, %d kills, %d deaths"), View.ElapsedSeconds, View.Kills, View.Deaths);
+	if (const FFPSMissionInfo* Mission = FFPSMissionInfo::FindByWorld(GetWorld()))
+	{
+		UFPSCampaignSave::Get().RecordWin(Mission->Id, View.ElapsedSeconds, View.Deaths);
+	}
 	for (AFPSCharacter* Guard : Guards)
 	{
 		if (Guard)

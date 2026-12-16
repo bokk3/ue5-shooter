@@ -108,4 +108,7 @@ private:
 	int32 PreviousHighlightedIndex = -1;
 
 	void PopulateArsenalEntries();
+
+	/** In a mission the wheel shows what you carry, not the whole arsenal. */
+	const class UFPSInventoryComponent* GetLoadout() const;
 };

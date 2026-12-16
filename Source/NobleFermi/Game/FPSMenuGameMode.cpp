@@ -196,6 +196,12 @@ void AFPSMenuGameMode::BeginPlay()
 					{
 						ActiveMenuWidget->NavigateToSection(EFPSMenuSection::Customization);
 					}
+					else if (MenuSectionStr.Equals(TEXT("Campaign"), ESearchCase::IgnoreCase))
+					{
+						int32 Mission = 1;
+						FParse::Value(FCommandLine::Get(), TEXT("MenuMission="), Mission);
+						ActiveMenuWidget->ShowMission(Mission);
+					}
 					else if (MenuSectionStr.Equals(TEXT("Settings"), ESearchCase::IgnoreCase))
 					{
 						ActiveMenuWidget->NavigateToSection(EFPSMenuSection::Settings);

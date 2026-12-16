@@ -113,7 +113,7 @@ void UFPSOperatorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		const bool bHadWeapon = LastWeapon.IsValid();
 		LastWeapon = Weapon;
-		if (bHadWeapon && Weapon)
+		if (bHadWeapon && Weapon && !Weapon->IsBlade())  // a blade comes out swinging
 		{
 			PlayWeaponAction(EFPSOperatorAction::Equip);
 		}
@@ -154,6 +154,7 @@ const FFPSOperatorWeaponAnims& UFPSOperatorAnimInstance::AnimsForEquippedWeapon(
 	const UFPSWeaponDataAsset* Data = Weapon ? Weapon->WeaponDataAsset.Get() : nullptr;
 	switch (Data ? Data->Archetype : EFPSWeaponArchetype::AssaultRifle)
 	{
+	case EFPSWeaponArchetype::Melee:   // one-handed, like a pistol
 	case EFPSWeaponArchetype::Pistol:  return PistolAnims;
 	case EFPSWeaponArchetype::Shotgun: return ShotgunAnims;
 	default:                           return RifleAnims;

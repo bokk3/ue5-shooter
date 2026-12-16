@@ -178,6 +178,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Transforms")
 	FVector GetMuzzleWorldLocation() const;
 
+	/** A machete or a knife: no ammo, no sights. Firing it swings it (UFPSMeleeComponent). */
+	bool IsBlade() const;
+
 	// Getters
 	UFUNCTION(BlueprintPure, Category = "Weapon|Stats")
 	FString GetWeaponName() const { return WeaponDisplayName.ToString(); }

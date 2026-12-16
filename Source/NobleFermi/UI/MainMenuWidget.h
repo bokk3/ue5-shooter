@@ -12,6 +12,8 @@ class STextBlock;
 class SBorder;
 class AFPSCharacterPreviewActor;
 class SFPSSparkOverlayWidget;
+class SFPSCampaignPanel;
+class SFPSLoadoutPanel;
 
 UENUM(BlueprintType)
 enum class EFPSMenuSection : uint8
@@ -19,11 +21,12 @@ enum class EFPSMenuSection : uint8
 	Home UMETA(DisplayName = "Home"),
 	Play UMETA(DisplayName = "Play & Matchmaking"),
 	Customization UMETA(DisplayName = "Operator Customization"),
-	Loadout UMETA(DisplayName = "Weapons & Gunsmith"),
+	Loadout UMETA(DisplayName = "Loadout"),
 	DailyRewards UMETA(DisplayName = "Daily Rewards & Armory Vault"),
 	ServerBrowser UMETA(DisplayName = "Server Browser & Host"),
 	Settings UMETA(DisplayName = "Settings"),
-	Career UMETA(DisplayName = "Career & Stats")
+	Career UMETA(DisplayName = "Career & Stats"),
+	Campaign UMETA(DisplayName = "Single Player")
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuSectionChangedSignature, EFPSMenuSection, NewSection);
@@ -59,6 +62,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Menu")
 	void NavigateToSection(EFPSMenuSection Section);
+
+	/** Opens the single-player screen on a mission, 1 to 8. */
+	void ShowMission(int32 Number);
 
 	UFUNCTION(BlueprintCallable, Category = "FPS Menu")
 	void StartMatchmaking();
@@ -112,7 +118,8 @@ private:
 
 	TSharedPtr<SWidgetSwitcher> ContentSwitcher;
 	TSharedPtr<SEditableTextBox> DirectConnectInput;
-	TSharedPtr<STextBlock> SelectedLoadoutDetails;
+	TSharedPtr<SFPSCampaignPanel> CampaignPanel;
+	TSharedPtr<SFPSLoadoutPanel> LoadoutPanel;
 	TSharedPtr<STextBlock> NetworkStatusText;
 
 	// Customization Readout Pointers
@@ -195,7 +202,6 @@ private:
 	TSharedRef<SWidget> BuildBountyBoardPanel();
 
 	// Full-screen Subviews
-	TSharedRef<SWidget> BuildGunsmithView();
 	TSharedRef<SWidget> BuildDailyRewardsView();
 	TSharedRef<SWidget> BuildServerBrowserView();
 	TSharedRef<SWidget> BuildSettingsView();
@@ -210,7 +216,6 @@ private:
 	FReply HandleHostListenClicked();
 	FReply HandleDirectConnectClicked();
 	FReply HandleQuitClicked();
-	FReply HandleSelectArchetype(int32 ArchetypeIndex);
 
 	// Operator Authentication Handlers
 	FReply HandleAuthTabSwitch(int32 TabIndex);

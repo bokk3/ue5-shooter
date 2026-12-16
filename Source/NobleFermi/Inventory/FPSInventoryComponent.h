@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Inventory/FPSLoadout.h"
 #include "FPSInventoryComponent.generated.h"
 
 class AFPSWeaponBase;
@@ -11,6 +12,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnActiveWeaponChangedSignature, AFP
 /**
  * AAA FPS Loadout & Inventory Component
  * Manages active weapon slots, holster/draw transitions, and reserve ammo pools.
+ * Slots: two large guns, a pistol and a blade. Bots and test levels get three fixed guns; UseLoadout gives a player what the
+ * loadout screen chose. The server owns the loadout, every PC spawns its own copies of the weapons from it.
  */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class NOBLEFERMI_API UFPSInventoryComponent : public UActorComponent
@@ -19,6 +22,22 @@ class NOBLEFERMI_API UFPSInventoryComponent : public UActorComponent
 
 public:
 	UFPSInventoryComponent();
+
+	static constexpr int32 BladeSlot = 3;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Replaces everything you carry, with full ammo. Call it for your own character, or on the server. */
+	void UseLoadout(const FFPSLoadout& NewLoadout);
+
+	bool HasLoadout() const { return Loadout.Items.Num() > 0; }
+
+	AFPSWeaponBase* GetWeapon(int32 SlotIndex) const { return WeaponSlots.IsValidIndex(SlotIndex) ? WeaponSlots[SlotIndex].Get() : nullptr; }
+	AFPSWeaponBase* GetBlade() const { return GetWeapon(BladeSlot); }
+	int32 GetNumSlots() const { return WeaponSlots.Num(); }
+
+	/** What the loadout put in a weapon slot. */
+	FName GetItem(int32 SlotIndex) const { return Loadout.Get((EFPSLoadoutSlot)SlotIndex); }
 
 	UPROPERTY(BlueprintAssignable, Category = "FPS Inventory|Events")
 	FOnActiveWeaponChangedSignature OnActiveWeaponChanged;
@@ -61,6 +80,18 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UFUNCTION(Server, Reliable)
+	void ServerUseLoadout(const FFPSLoadout& NewLoadout);
+
+	UFUNCTION()
+	void OnRep_Loadout();
+
+	AFPSWeaponBase* SpawnWeapon(UClass* WeaponClass, FName Id);
+
+	/** Empty until UseLoadout. */
+	UPROPERTY(ReplicatedUsing = OnRep_Loadout)
+	FFPSLoadout Loadout;
+
 	UPROPERTY()
 	TArray<TObjectPtr<AFPSWeaponBase>> WeaponSlots;
 

@@ -1,6 +1,7 @@
 #include "Weapons/FPSWeaponBase.h"
 #include "Character/FPSOperatorAnimInstance.h"
 #include "Weapons/FPSWeaponDataAsset.h"
+#include "Combat/FPSMeleeComponent.h"
 #include "Combat/FPSHealthComponent.h"
 #include "Combat/FPSShotEffects.h"
 #include "Combat/FPSBallisticTracer.h"
@@ -704,8 +705,21 @@ void AFPSWeaponBase::Tick(float DeltaTime)
 	SetActorRelativeRotation(FinalRot);
 }
 
+bool AFPSWeaponBase::IsBlade() const
+{
+	return WeaponDataAsset && WeaponDataAsset->Archetype == EFPSWeaponArchetype::Melee;
+}
+
 void AFPSWeaponBase::StartFire()
 {
+	if (IsBlade())
+	{
+		if (UFPSMeleeComponent* Melee = GetOwner() ? GetOwner()->FindComponentByClass<UFPSMeleeComponent>() : nullptr)
+		{
+			Melee->Swing();
+		}
+		return;
+	}
 	if (CurrentState == EFPSWeaponState::Reloading) return;
 
 	if (CurrentAmmo <= 0)
@@ -1236,7 +1250,7 @@ void AFPSWeaponBase::PlayOwnerAction(EFPSOperatorAction Action, float DurationSe
 
 void AFPSWeaponBase::Reload()
 {
-	if (CurrentState == EFPSWeaponState::Reloading) return;
+	if (CurrentState == EFPSWeaponState::Reloading || IsBlade()) return;
 	if (CurrentAmmo >= MagazineCapacity || ReserveAmmo <= 0) return;
 
 	CurrentState = EFPSWeaponState::Reloading;
@@ -1294,7 +1308,7 @@ void AFPSWeaponBase::FinishReload()
 
 void AFPSWeaponBase::SetADS(bool bInADS)
 {
-	if (bInADS && CurrentState == EFPSWeaponState::Reloading)
+	if (bInADS && (CurrentState == EFPSWeaponState::Reloading || IsBlade()))
 	{
 		return;
 	}
@@ -1375,7 +1389,7 @@ void AFPSWeaponBase::ApplyLoadoutCosmetics(int32 CamoIndex, int32 HeadgearIndex,
 
 bool AFPSWeaponBase::AddReserveAmmo(int32 Rounds)
 {
-	if (Rounds <= 0 || ReserveAmmo >= MaxReserveAmmo)
+	if (Rounds <= 0 || ReserveAmmo >= MaxReserveAmmo || IsBlade())
 	{
 		return false;
 	}

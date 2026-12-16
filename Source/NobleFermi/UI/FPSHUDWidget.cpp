@@ -7,6 +7,8 @@
 #include "Combat/FPSHealthComponent.h"
 #include "Inventory/FPSInventoryComponent.h"
 #include "Weapons/FPSWeaponBase.h"
+#include "Weapons/FPSWeaponDataAsset.h"
+#include "Engine/Texture2D.h"
 #include "Radar/FPSRadarSubsystem.h"
 #include "Mission/FPSMissionGameMode.h"
 #include "Economy/FPSEconomySubsystem.h"
@@ -850,7 +852,15 @@ public:
 		DrawLine(RightSpineX - BarSkew - 28.0f * HUDScale, AmmoY - 8.0f * HUDScale, RightSpineX - BarSkew, AmmoY - 8.0f * HUDScale, 1.8f * HUDScale, TealPrimary * FLinearColor(1, 1, 1, 0.7f), 2);
 		DrawLine(RightSpineX - 20.0f * HUDScale, AmmoY + 86.0f * HUDScale, RightSpineX, AmmoY + 86.0f * HUDScale, 1.8f * HUDScale, TealPrimary * FLinearColor(1, 1, 1, 0.7f), 2);
 
-		// 4.1 Procedural Vector Carbine Silhouette (Top-Right of Weapon Panel)
+		// 4.1 The weapon in hand (Top-Right of Weapon Panel); a drawn carbine when there is no picture of it
+		if (OwningHUD->WeaponPicture)
+		{
+			const FVector2f Size(124.0f * HUDScale, 62.0f * HUDScale);
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2,
+				AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(FVector2f(AmmoX + 180.0f * HUDScale, AmmoY - 14.0f * HUDScale))),
+				&OwningHUD->WeaponPictureBrush, ESlateDrawEffect::None, FLinearColor(0.75f, 0.95f, 1.0f, 0.9f));
+		}
+		else
 		{
 			const float GunX = AmmoX + 185.0f * HUDScale;
 			const float GunY = AmmoY + 4.0f * HUDScale;
@@ -884,6 +894,9 @@ public:
 			? (FMath::Sin(TimeSec * 12.0f) > 0.0f ? CrimsonAlert : AmberWarn)
 			: HudWhite;
 
+		// A blade has no ammo to count.
+		if (!OwningHUD->bBladeInHand)
+		{
 		DrawGlowText(AmmoX + 14.0f * HUDScale, AmmoY - 4.0f * HUDScale, FString::Printf(TEXT("%02d"), OwningHUD->AmmoInClip), FontBigAmmo, ClipTextColor, 0.9f);
 		DrawLine(AmmoX + 84.0f * HUDScale, AmmoY + 6.0f * HUDScale, AmmoX + 76.0f * HUDScale, AmmoY + 38.0f * HUDScale, 2.0f * HUDScale, TealPrimary * FLinearColor(1, 1, 1, 0.55f), 2);
 		DrawGlowText(AmmoX + 88.0f * HUDScale, AmmoY + 4.0f * HUDScale, TEXT("RESERVE"), FontMicro, FLinearColor(0.6f, 0.82f, 0.92f, 0.65f), 0.5f);
@@ -924,6 +937,7 @@ public:
 
 			DrawSkewedRect(BX, PipY, PipW, PipH, -2.5f * HUDScale, PipCol, PipCol * 1.15f, 2);
 		}
+		}
 
 		// 4.4 Weapon Title, 3-Mode Fire Selector & Tactical Equipment Slots
 		const FString WeaponTitle = OwningHUD->ActiveWeaponName.IsEmpty()
@@ -933,7 +947,7 @@ public:
 
 		// Fire Selector Pills: [ AUTO ]  BURST  SEMI
 		const TCHAR* Modes[] = { TEXT("AUTO"), TEXT("BURST"), TEXT("SEMI") };
-		for (int32 m = 0; m < 3; ++m)
+		for (int32 m = 0; m < 3 && !OwningHUD->bBladeInHand; ++m)
 		{
 			const float MX = AmmoX + 188.0f * HUDScale + m * (38.0f * HUDScale);
 			const float MY = AmmoY + 65.0f * HUDScale;
@@ -970,6 +984,10 @@ public:
 		DrawGlowText(AmmoX + 10.0f * HUDScale, AmmoY - 22.0f * HUDScale, FString::Printf(TEXT("[G] FRAG %d"), OwningHUD->LethalCount), FontMicro, OwningHUD->LethalCount > 0 ? AmberWarn : Empty, 0.75f);
 		DrawGlowText(AmmoX + 78.0f * HUDScale, AmmoY - 22.0f * HUDScale, FString::Printf(TEXT("[T] FLASH %d"), OwningHUD->TacticalCount), FontMicro, OwningHUD->TacticalCount > 0 ? HudWhite : Empty, 0.75f);
 		DrawGlowText(AmmoX + 150.0f * HUDScale, AmmoY - 22.0f * HUDScale, EchoStatusStr, FontMicro, EchoCol, 0.75f);
+		if (OwningHUD->bHasBlade)
+		{
+			DrawGlowText(AmmoX + 254.0f * HUDScale, AmmoY - 22.0f * HUDScale, TEXT("[X] BLADE"), FontMicro, HudWhite, 0.75f);
+		}
 
 		// The frag in your hand is burning: a bar that runs out above the crosshair, clear of the landing point.
 		if (OwningHUD->CookRemaining >= 0.0f)
@@ -1090,7 +1108,7 @@ public:
 			                                       : TEXT("PHASE 4 // BOLT SNAP");
 			DrawGlowText(CX - 52.0f * HUDScale, CY + RRadius + 9.0f * HUDScale, PhaseStr, FontMicro, AmberWarn, 0.85f);
 		}
-		else if (OwningHUD->AmmoInClip <= 5)
+		else if (OwningHUD->AmmoInClip <= 5 && !OwningHUD->bBladeInHand)
 		{
 			const float PulseAlpha = 0.55f + 0.40f * FMath::Sin(TimeSec * 10.0f);
 			DrawGlowText(CX - 42.0f * HUDScale, CY + 38.0f * HUDScale,
@@ -1565,6 +1583,15 @@ void UFPSHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 				AmmoReserve = Weapon->GetReserveAmmo();
 				ActiveWeaponName = Weapon->WeaponDisplayName;
 				bIsReloading = Weapon->IsReloading();
+				bBladeInHand = Weapon->IsBlade();
+				if (WeaponPictureOwner != Weapon->WeaponDataAsset)
+				{
+					WeaponPictureOwner = Weapon->WeaponDataAsset;
+					const FString Name = TEXT("T_Icon_") + (WeaponPictureOwner.IsValid() ? WeaponPictureOwner->GetName().RightChop(3) : FString());
+					WeaponPicture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/NobleFermi/Menu/%s.%s"), *Name, *Name), nullptr, LOAD_Quiet | LOAD_NoWarn);
+					WeaponPictureBrush.SetResourceObject(WeaponPicture);
+				}
+				bHasBlade = Char->InventoryComponent->GetBlade() != nullptr;
 				ReloadProgress = Weapon->GetReloadProgress();
 				bIsADS = Weapon->IsAimingDownSights();
 				ADSAlpha = Weapon->GetADSAlpha();

@@ -2,72 +2,119 @@
 #include "Weapons/FPSWeaponDataAsset.h"
 #include "Weapons/FPSWeaponBase.h"
 #include "Character/FPSCharacter.h"
+#include "Combat/FPSEquipmentComponent.h"
+#include "Combat/FPSMeleeComponent.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Character.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 
 UFPSInventoryComponent::UFPSInventoryComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	WeaponSlots.SetNum(3);
+	SetIsReplicatedByDefault(true);
+	WeaponSlots.SetNum(BladeSlot + 1);
+	Loadout.Items.Reset();
+}
+
+void UFPSInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UFPSInventoryComponent, Loadout);
+}
+
+AFPSWeaponBase* UFPSInventoryComponent::SpawnWeapon(UClass* WeaponClass, FName Id)
+{
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = GetOwner();
+	SpawnParams.Instigator = Cast<APawn>(GetOwner());
+	AFPSWeaponBase* Weapon = GetWorld()->SpawnActor<AFPSWeaponBase>(WeaponClass ? WeaponClass : AFPSWeaponBase::StaticClass(), SpawnParams);
+	if (Weapon)
+	{
+		Weapon->ApplyWeaponDataAsset(FFPSLoadout::LoadData(Id));
+		Weapon->SetActorHiddenInGame(true);
+	}
+	return Weapon;
 }
 
 void UFPSInventoryComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	AActor* OwnerActor = GetOwner();
-	UWorld* World = GetWorld();
-	if (!World || !OwnerActor) return;
+	if (!GetWorld() || !GetOwner()) return;
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = OwnerActor;
-	SpawnParams.Instigator = Cast<APawn>(OwnerActor);
-
-	// Spawn Default Primary (Assault Rifle DA_W01_NF98)
-	TSubclassOf<AFPSWeaponBase> PrimaryClass = DefaultPrimaryClass ? DefaultPrimaryClass : TSubclassOf<AFPSWeaponBase>(AFPSWeaponBase::StaticClass());
-	AFPSWeaponBase* Primary = World->SpawnActor<AFPSWeaponBase>(PrimaryClass, SpawnParams);
-	if (Primary)
+	if (HasLoadout())
 	{
-		UFPSWeaponDataAsset* PrimaryDA = LoadObject<UFPSWeaponDataAsset>(nullptr, TEXT("/Game/Weapons/Data/DA_W01_NF98.DA_W01_NF98"));
-		if (PrimaryDA)
-		{
-			Primary->ApplyWeaponDataAsset(PrimaryDA);
-		}
-		WeaponSlots[0] = Primary;
-		Primary->SetActorHiddenInGame(true);
+		OnRep_Loadout();  // it arrived before we began to play
+		return;
 	}
-
-	// Spawn Default Secondary (SMG DA_W05_Apex9)
-	TSubclassOf<AFPSWeaponBase> SecondaryClass = DefaultSecondaryClass ? DefaultSecondaryClass : TSubclassOf<AFPSWeaponBase>(AFPSWeaponBase::StaticClass());
-	AFPSWeaponBase* Secondary = World->SpawnActor<AFPSWeaponBase>(SecondaryClass, SpawnParams);
-	if (Secondary)
-	{
-		UFPSWeaponDataAsset* SecondaryDA = LoadObject<UFPSWeaponDataAsset>(nullptr, TEXT("/Game/Weapons/Data/DA_W05_Apex9.DA_W05_Apex9"));
-		if (SecondaryDA)
-		{
-			Secondary->ApplyWeaponDataAsset(SecondaryDA);
-		}
-		WeaponSlots[1] = Secondary;
-		Secondary->SetActorHiddenInGame(true);
-	}
-
-	// Spawn Default Sidearm (Tactical Pistol DA_W06_Spectre45)
-	TSubclassOf<AFPSWeaponBase> SidearmClass = DefaultSidearmClass ? DefaultSidearmClass : TSubclassOf<AFPSWeaponBase>(AFPSWeaponBase::StaticClass());
-	AFPSWeaponBase* Sidearm = World->SpawnActor<AFPSWeaponBase>(SidearmClass, SpawnParams);
-	if (Sidearm)
-	{
-		UFPSWeaponDataAsset* SidearmDA = LoadObject<UFPSWeaponDataAsset>(nullptr, TEXT("/Game/Weapons/Data/DA_W06_Spectre45.DA_W06_Spectre45"));
-		if (SidearmDA)
-		{
-			Sidearm->ApplyWeaponDataAsset(SidearmDA);
-		}
-		WeaponSlots[2] = Sidearm;
-		Sidearm->SetActorHiddenInGame(true);
-	}
-
-	// Equip primary by default
+	WeaponSlots[0] = SpawnWeapon(DefaultPrimaryClass, TEXT("W01_NF98"));
+	WeaponSlots[1] = SpawnWeapon(DefaultSecondaryClass, TEXT("W05_Apex9"));
+	WeaponSlots[2] = SpawnWeapon(DefaultSidearmClass, TEXT("W06_Spectre45"));
 	EquipSlot(0);
+}
+
+void UFPSInventoryComponent::UseLoadout(const FFPSLoadout& NewLoadout)
+{
+	if (!GetOwner()->HasAuthority())
+	{
+		ServerUseLoadout(NewLoadout);
+		return;
+	}
+	Loadout = NewLoadout;
+	Loadout.Clean();
+	OnRep_Loadout();
+	if (UFPSEquipmentComponent* Equipment = GetOwner()->FindComponentByClass<UFPSEquipmentComponent>())
+	{
+		// There is always room for one of each; an empty slot starts without.
+		Equipment->SetCapacity(FFPSLoadout::MaxThrowables, FFPSLoadout::MaxThrowables);
+		Equipment->ResupplyEquipment(Loadout.Get(EFPSLoadoutSlot::Frag).IsNone() ? -FFPSLoadout::MaxThrowables : 0,
+			Loadout.Get(EFPSLoadoutSlot::Flash).IsNone() ? -FFPSLoadout::MaxThrowables : 0);
+	}
+}
+
+void UFPSInventoryComponent::ServerUseLoadout_Implementation(const FFPSLoadout& NewLoadout)
+{
+	UseLoadout(NewLoadout);
+}
+
+void UFPSInventoryComponent::OnRep_Loadout()
+{
+	if (!HasLoadout() || !HasBegunPlay())
+	{
+		return;
+	}
+	ActiveWeapon = nullptr;
+	for (TObjectPtr<AFPSWeaponBase>& Weapon : WeaponSlots)
+	{
+		if (IsValid(Weapon))
+		{
+			Weapon->Destroy();
+		}
+		Weapon = nullptr;
+	}
+	UClass* Classes[] = { DefaultPrimaryClass, DefaultSecondaryClass, DefaultSidearmClass, nullptr };
+	FString Names;
+	for (int32 Slot = 0; Slot < WeaponSlots.Num(); ++Slot)
+	{
+		// The first four loadout slots are the weapon slots.
+		const FName Id = Loadout.Get((EFPSLoadoutSlot)Slot);
+		WeaponSlots[Slot] = Id.IsNone() ? nullptr : SpawnWeapon(Classes[Slot], Id);
+		Names += TEXT(" ") + Id.ToString();
+	}
+	UE_LOG(LogTemp, Log, TEXT("[Loadout] %s carries%s"), *GetOwner()->GetName(), *Names);
+
+	if (GetBlade() && !GetOwner()->FindComponentByClass<UFPSMeleeComponent>())
+	{
+		// Made on every PC under the same name, so that its calls find each other.
+		UFPSMeleeComponent* Melee = NewObject<UFPSMeleeComponent>(GetOwner(), TEXT("Melee"));
+		Melee->SetNetAddressable();
+		Melee->RegisterComponent();
+	}
+	for (int32 Slot = 0; Slot < WeaponSlots.Num() && !ActiveWeapon; ++Slot)
+	{
+		EquipSlot(Slot);
+	}
 }
 
 void UFPSInventoryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

@@ -157,12 +157,12 @@ public:
 			float SRad_Start = FMath::DegreesToRadians(StartAngleDeg);
 			float SRad_End   = FMath::DegreesToRadians(EndAngleDeg);
 
-			FVector2f OutEdgeStart = Center + FVector2f(FMath::Sin(SRad_Start), -FMath::Cos(SRad_Start)) * (bIsSelected ? (OuterRadius + 14.0f) : OuterRadius);
-			FVector2f OutEdgeEnd   = Center + FVector2f(FMath::Sin(SRad_End),   -FMath::Cos(SRad_End))   * (bIsSelected ? (OuterRadius + 14.0f) : OuterRadius);
-
 			TArray<FVector2f> BorderPoints;
-			BorderPoints.Add(OutEdgeStart);
-			BorderPoints.Add(OutEdgeEnd);
+			for (int32 step = 0; step <= ArcSteps; ++step)
+			{
+				const float A = FMath::Lerp(SRad_Start, SRad_End, (float)step / ArcSteps);
+				BorderPoints.Add(Center + FVector2f(FMath::Sin(A), -FMath::Cos(A)) * (bIsSelected ? (OuterRadius + 14.0f) : OuterRadius));
+			}
 			FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), BorderPoints, ESlateDrawEffect::None, SectorBorderColor, true, bIsSelected ? 3.0f : 1.5f);
 
 			// Sector Label Placement
@@ -369,6 +369,12 @@ void UFPSWeaponWheelWidget::PopulateArsenalEntries()
 	AddEntry(TEXT("W11_Stiletto"),   TEXT("Shadow Stiletto"),    TEXT("Combat Blade"),  TEXT("440C Stainless"),    EFPSWeaponArchetype::Melee,        TEXT("/Game/Weapons/Data/DA_W11_Stiletto.DA_W11_Stiletto"), 10);
 }
 
+const UFPSInventoryComponent* UFPSWeaponWheelWidget::GetLoadout() const
+{
+	const UFPSInventoryComponent* Inventory = OwningCharacter.IsValid() ? OwningCharacter->InventoryComponent.Get() : nullptr;
+	return Inventory && Inventory->HasLoadout() ? Inventory : nullptr;
+}
+
 void UFPSWeaponWheelWidget::SetOwningCharacter(AFPSCharacter* InCharacter)
 {
 	OwningCharacter = InCharacter;
@@ -378,6 +384,29 @@ void UFPSWeaponWheelWidget::ShowWeaponWheel()
 {
 	bIsOpen = true;
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+
+	if (const UFPSInventoryComponent* Loadout = GetLoadout())
+	{
+		ArsenalEntries.Reset();
+		for (int32 Carried = 0; Carried < Loadout->GetNumSlots(); ++Carried)
+		{
+			const AFPSWeaponBase* Weapon = Loadout->GetWeapon(Carried);
+			const UFPSWeaponDataAsset* Data = Weapon ? Weapon->WeaponDataAsset.Get() : nullptr;
+			if (Data)
+			{
+				const FFPSLoadoutItem* Item = FFPSLoadout::Find(Loadout->GetItem(Carried));
+				FFPSWeaponWheelEntry& Entry = ArsenalEntries.AddDefaulted_GetRef();
+				Entry.WeaponID = Data->WeaponID;
+				Entry.DisplayName = Data->WeaponDisplayName;
+				Entry.CategoryName = FText::FromString(Item ? Item->Kind : TEXT(""));
+				Entry.Caliber = Weapon->IsBlade() ? FString(TEXT("[X] swings it at once")) : FString::Printf(TEXT("%d + %d rounds"), Weapon->GetCurrentAmmo(), Weapon->GetReserveAmmo());
+				Entry.Archetype = Data->Archetype;
+				Entry.SlotIndex = Carried;
+				Entry.WeaponIcon = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/NobleFermi/Menu/T_Icon_%s.T_Icon_%s"), *Loadout->GetItem(Carried).ToString(), *Loadout->GetItem(Carried).ToString()));
+			}
+		}
+		HighlightedIndex = FMath::Clamp(HighlightedIndex, 0, FMath::Max(0, ArsenalEntries.Num() - 1));
+	}
 
 	// Sync current active weapon as starting highlighted index
 	if (OwningCharacter.IsValid())
@@ -406,6 +435,15 @@ void UFPSWeaponWheelWidget::HideAndSelectWeapon()
 	if (OwningCharacter.IsValid() && ArsenalEntries.IsValidIndex(HighlightedIndex))
 	{
 		const FFPSWeaponWheelEntry& SelectedEntry = ArsenalEntries[HighlightedIndex];
+		if (GetLoadout())
+		{
+			OwningCharacter->InventoryComponent->EquipSlot(SelectedEntry.SlotIndex);
+			if (!OwningCharacter->HasAuthority())
+			{
+				OwningCharacter->ServerEquipWeaponSlot(SelectedEntry.SlotIndex);
+			}
+			return;
+		}
 
 		// Load the Weapon Data Asset; the character applies it locally and on the server
 		if (UFPSWeaponDataAsset* LoadedAsset = LoadObject<UFPSWeaponDataAsset>(nullptr, *SelectedEntry.AssetPath))

@@ -165,7 +165,7 @@ in the hands is an old scripted model while the good Trellis guns sit unused in 
 | **A7** | **Shoulder swap** | `V` does nothing on this operator | Connect it, mirror the camera, and swap by itself when a wall is in the way | S |
 | **A8** | **Death** | The body goes limp at once and the gun disappears | Start with the matching Lyra death animation, then let go into the ragdoll, pushed by the bullet. The gun falls and stays | S |
 | **A9** | **HUD in missions** | PvP panels, gold and contracts in view during a mission; very small text; fixed clutter | Only objective, ammo, health and a warning when you are seen. Bigger text. No gold pop-ups in missions. Fades out when nothing happens | M |
-| **A10** | **Melee and takedown** | The melee animations are loaded, but no key uses them | A rifle-butt hit in front, and a silent takedown from behind with motion warping so both bodies line up | M |
+| **A10** | **Melee and takedown** | **Partly done.** `X` swings the knife or machete from the loadout (`UFPSMeleeComponent`) and goes back to the gun. From behind it kills in one hit | A takedown from behind with motion warping so both bodies line up, and a rifle-butt hit for who carries no blade | M |
 | **A11** | **Using things** | Holding E fills a bar. The operator stands still | One hand reaches for the wheel, switch or door. The same reach works for every goal, with the hand placed on the goal point | M |
 | **A12** | **Climbing over cover** | The sample vaults over its own block type (`LevelBlock_Traversable`). Only `L_Range` has those, the missions have none | A `ledge()` helper in `level_kit.py` that puts an invisible block on every chest-high prop | S |
 | **A13** | **Getting hit** | Light and medium reactions from four sides exist. They look the same wherever the bullet lands | A stumble for the legs, a hard one for the head with the helmet flying off, and the guard's aim breaks | S |
@@ -228,9 +228,9 @@ or into `level_kit.py`.
 
 | | Item | Notes |
 |---|---|---|
-| **C1** | **Mission list as data** | A `UFPSMissionDefinition` data asset per mission: map, name, briefing, picture, start gear, what it unlocks, time target. `FPSMissionTravel` and the menu read the list instead of one fixed map |
-| **C2** | **Save game** | A `USaveGame` with finished missions, best times, current mission and checkpoint, ammo and gear, difficulty. There is no save game in the project yet |
-| **C3** | **Menu** | Campaign replaces the single "PLAY: MARÉ ESCURA" row. New game, Continue, Mission select with picture, time and deaths |
+| **C1** | **Mission list as data. Done** | The table in `Mission/FPSMissionList.cpp` has the text of all eight missions. A mission can be started as soon as its level `L_Mission_<Id>` exists. Still to add when needed: start gear and what it unlocks |
+| **C2** | **Save game. Partly done** | `UFPSCampaignSave` keeps the loadout, the last mission, and per finished mission the best time and fewest deaths. Still to add: the checkpoint inside a mission, and difficulty |
+| **C3** | **Menu. Done** | SINGLE PLAYER is the first row: eight missions with picture, story, best time and deaths (`SFPSCampaignPanel`). LOADOUT picks what you carry: two large guns, a pistol, a blade, one frag, one flashbang (`SFPSLoadoutPanel`) |
 | **C4** | **Difficulty** | Three levels that change how fast guards notice you, how well they aim, how many shoot at once and how much ammo you find. Not how many bullets they take |
 | **C5** | **Briefing** | Twenty to thirty seconds: the level's own tour cameras, a few lines of text, skip with a key. No Sequencer needed |
 | **C6** | **Radio lines** | A line of text with a speaker, an optional sound and an event that starts it. Placed from the map script |
@@ -445,7 +445,7 @@ In this order, once `feat/campaign` exists. Each fits in one session.
 3. **HUD for missions (A9).** Hide the PvP panels and gold pop-ups when `FPSMissionTravel::IsInMission` is true. Bigger text.
 4. **Death (A8), slide (A6), shoulder swap (A7).** The animations are there, they only need connecting.
 5. **Mission state to the server (section 7).** `AFPSMissionGameState`, the keys, and no more player 0.
-6. **Mission list, save and menu (C1 to C3).**
+6. **Mission list, save and menu (C1 to C3). Done**, except saving the checkpoint inside a mission.
 7. **One real gun from start to end (A2, A3, A4)** with the NF-98, as the example for the other six.
 8. **The dive (A5)**, posed with Blender MCP.
 9. **Finish wave 1** as soon as the Asset Studio is back, and build Carga Negra.
