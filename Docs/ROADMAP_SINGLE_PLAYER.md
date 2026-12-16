@@ -156,7 +156,7 @@ in the hands is an old scripted model while the good Trellis guns sit unused in 
 
 | | Action | Today | What to do | Size |
 |---|---|---|---|---|
-| **A1** | **Camera** | The arm is 240 cm with the camera 70 cm up (`SampleCamera*` in `FPSCharacter.h`). The hands and the gun fall off the bottom of the screen, so a reload happens out of sight | Closer and lower, so you see the operator from the hips up. Own framing for walking, sprinting, crouching, aiming and narrow rooms | S |
+| **A1** | **Camera. Done** | `UFPSOperatorCameraComponent`: its own framing for standing, sprinting, crouching and aiming, closer in narrow rooms, out of walls, and it stays above the body after death | Only on long stairs the operator can leave the picture, see A15 | S |
 | **A2** | **Guns** | The weapon data uses `SM_W0x_*` scripted models. Seven Trellis guns, five magazines and the optics are imported and unused | Put the Trellis guns on `DA_W01` to `DA_W07`. Cut the built-in magazine out, add sockets for magazine, muzzle, optic and left hand. This is B3 of the [old roadmap](ROADMAP_0.5.md) | L |
 | **A3** | **Reload** | The magazine drops 28 cm, vanishes and pops back. The left hand does not hold it | The hand takes the magazine out, the old one falls as a real object, a new one comes from the rig and clicks in. Different for an empty gun | M |
 | **A4** | **Firing** | The flash, its light and the impacts are new and good. But the arms only play the Lyra animation, the code's own recoil does not reach the gun on this operator, and shell cases make a sound without being there | Kick on the gun, the shoulder and the camera together. Cases that fly out and bounce | M |
@@ -170,6 +170,7 @@ in the hands is an old scripted model while the good Trellis guns sit unused in 
 | **A12** | **Climbing over cover** | The sample vaults over its own block type (`LevelBlock_Traversable`). Only `L_Range` has those, the missions have none | A `ledge()` helper in `level_kit.py` that puts an invisible block on every chest-high prop | S |
 | **A13** | **Getting hit** | Light and medium reactions from four sides exist. They look the same wherever the bullet lands | A stumble for the legs, a hard one for the head with the helmet flying off, and the guard's aim breaks | S |
 | **A14** | **Steps and cloth** | Five surfaces, two or three sounds each, played by distance walked and not by the foot | Play them when the foot lands, more variation, plus the rattle of gear. The sample's foley sounds are already in the project | S |
+| **A15** | **Body on stairs** | At a run on a long staircase the body hangs up to 75 cm above the steps going down, and sinks as far into them going up. The sample's Foot Placement lets the hips catch up too slowly | Tell it how fast the operator climbs (`BaseTranslationDelta`). `test_actions.ps1 -Only stairs+climb` measures it | S |
 
 **The picture test.** `-NFActionTest` already takes pictures of firing and reloading on `L_Range`. Extend it to every row above:
 five frames per action from the player's camera and five from the side, put on one sheet, with the old sheet next to it. An
@@ -438,8 +439,8 @@ None of these block phase 0. The recommendation is what happens if you say nothi
 
 In this order, once `feat/campaign` exists. Each fits in one session.
 
-1. **Camera (A1).** Change the `SampleCamera*` values and add framings per stance. Before-and-after sheet of five situations.
-2. **Action test for everything. Done.** `Scripts\test_actions.ps1` takes pictures of sixteen actions, from the player's camera
+1. **Camera (A1). Done**, except on long stairs (A15).
+2. **Action test for everything. Done.** `Scripts\test_actions.ps1` takes pictures of twenty-one actions, from the player's camera
    and the side. The pictures from before phase 1 are in `Saved/Screenshots/ActionTest/before`. All later work in phase 1 needs it.
 3. **HUD for missions (A9).** Hide the PvP panels and gold pop-ups when `FPSMissionTravel::IsInMission` is true. Bigger text.
 4. **Death (A8), slide (A6), shoulder swap (A7).** The animations are there, they only need connecting.

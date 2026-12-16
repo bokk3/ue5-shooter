@@ -170,6 +170,7 @@ Add these to a launcher or a test with `-Extra`.
 | `-NFGfx=<names with +>` | Only these graphics switches on |
 | `-NFGfxPretend` | Show the settings as a strong PC would see them |
 | `-NFFullQuality` | Keep the heavy effects on integrated graphics |
+| `-NFCam=Standing:175,56,178;Aiming:125,52,170;Narrow:125,38` | Other camera framings without a build: arm length, side and height above the feet (`UFPSOperatorCameraComponent`) |
 | `-NFCamDebug=<yaw>,<pitch>,<distance>` | Camera turns around the operator |
 | `-NFGripLog` | Logs how well gun, aim and left hand line up |
 | `-NFWearSet=A,B`, `-NFWear=<name>:<values>`, `-NFWearShots` | Try gear and its position |

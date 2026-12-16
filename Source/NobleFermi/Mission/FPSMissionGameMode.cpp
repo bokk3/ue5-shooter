@@ -8,6 +8,7 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Character/FPSCharacter.h"
+#include "Character/FPSOperatorCameraComponent.h"
 #include "Character/FPSWearableComponent.h"
 #include "Combat/FPSEquipmentComponent.h"
 #include "Combat/FPSHealthComponent.h"
@@ -198,7 +199,7 @@ void AFPSMissionGameMode::FinishRestartPlayer(AController* NewPlayer, const FRot
 	Flashlight = NewObject<USpotLightComponent>(Player, TEXT("MissionFlashlight"));
 	Flashlight->SetupAttachment(Player->FollowCamera);
 	Flashlight->RegisterComponent();
-	Flashlight->SetRelativeLocation(FVector(Player->SampleCameraArmLength + 40.0f, -20.0f, -15.0f));
+	Flashlight->SetRelativeLocation(FVector(Player->OperatorCamera->GetArmLength() + 40.0f, -20.0f, -15.0f));
 	Flashlight->SetIntensityUnits(ELightUnits::Unitless);
 	Flashlight->SetIntensity(9000.0f);
 	Flashlight->SetAttenuationRadius(2600.0f);
@@ -590,6 +591,7 @@ void AFPSMissionGameMode::UpdatePlayer(float DeltaSeconds)
 	if (Flashlight)
 	{
 		Flashlight->SetVisibility(bFlashlightOn);
+		Flashlight->SetRelativeLocation(FVector(Player->OperatorCamera->GetArmLength() + 40.0f, -20.0f, -15.0f));
 		if (Atmosphere)
 		{
 			Flashlight->SetIntensity(Atmosphere->FlashlightIntensity);

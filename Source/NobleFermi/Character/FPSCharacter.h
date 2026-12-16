@@ -75,6 +75,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Effects")
 	TObjectPtr<class UFPSBreathVaporComponent> BreathVaporComponent;
 
+	/** The over-the-shoulder camera used with sample locomotion: one framing per stance. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Camera")
+	TObjectPtr<class UFPSOperatorCameraComponent> OperatorCamera;
+
 	/** Generated gear (helmets, carriers, pads...) pinned to bones; replicated. See UFPSWearableComponent. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
 	TObjectPtr<class UFPSWearableComponent> WearableComponent;
@@ -308,20 +312,6 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FPS Character|Animation")
 	bool bUseSampleLocomotion = false;
-
-	/** Over-the-shoulder camera used with sample locomotion (fixed, no lag). */
-	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Animation", meta = (EditCondition = "bUseSampleLocomotion"))
-	float SampleCameraArmLength = 240.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Animation", meta = (EditCondition = "bUseSampleLocomotion"))
-	FVector SampleCameraSocketOffset = FVector(0.0f, 55.0f, 70.0f);
-
-	/** The same while aiming. */
-	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Camera")
-	float SampleADSArmLength = 135.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "FPS Character|Camera")
-	FVector SampleADSSocketOffset = FVector(0.0f, 47.0f, 42.0f);
 
 	/**
 	 * With sample locomotion the weapon is attached rigidly to hand_r, so the Lyra animations alone place it.

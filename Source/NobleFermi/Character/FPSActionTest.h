@@ -72,6 +72,14 @@ private:
 
 	FVector SideCameraLocation(const AFPSCharacter& Char) const;
 
+	/** A narrow passage around that spot, along X: L_Range has no room smaller than seven metres. Gone after the action. */
+	void BuildCorridor(const FVector& Stand);
+
+	/** A staircase down along X, from a landing. Returns where to stand on that landing. Gone after the action as well. */
+	FVector BuildStairs(const FVector& Foot);
+
+	void AddBlock(const FVector& Centre, const FVector& Size);
+
 	TArray<FAction> Actions;
 	int32 Current = -1;
 	float Clock = 0.0f;
@@ -86,6 +94,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> SideCamera;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> Corridor;
 
 	UPROPERTY(Transient)
 	TObjectPtr<const UInputAction> MoveAction;

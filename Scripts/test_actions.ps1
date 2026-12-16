@@ -11,8 +11,9 @@ if (Test-Path $shots) {  # no pictures left over from an older run of the same a
     foreach ($n in $names) { Get-ChildItem $shots -Filter $n | Remove-Item }
 }
 
+# A fixed step: the same moments on a slow PC, and time for the aim to settle after the side camera had the view.
 $argList = @("`"$root\NobleFermi.uproject`"", '/Game/NobleFermi/Maps/L_Range?game=/Script/NobleFermi.FPSMultiplayerGameMode', '-game', '-d3d11', '-windowed',
-    '-ResX=960', '-ResY=540', '-nosplash', '-unattended', '-NFActionTest', "-NFActionLabel=$Label", "-abslog=`"$log`"")
+    '-ResX=960', '-ResY=540', '-nosplash', '-unattended', '-UseFixedTimeStep', '-FPS=30', '-NFActionTest', "-NFActionLabel=$Label", "-abslog=`"$log`"")
 if ($Only) { $argList += "-NFActionOnly=$Only" }
 if ($Extra) { $argList += $Extra }
 $p = Start-Process 'D:\epuc\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe' -PassThru -ArgumentList $argList

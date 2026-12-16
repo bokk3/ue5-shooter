@@ -11,6 +11,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -96,6 +98,22 @@ void AFPSActionTest::BuildActions()
 	auto Forward = FVector(0.0f, 1.0f, 0.0f);  // IA_Move: Y is forward, X is right
 	const TArray<float> Even = { 0.2f, 0.6f, 1.0f, 1.4f, 1.8f };
 
+	auto Look = [](AFPSCharacter& Char, float Pitch)
+	{
+		if (AController* Controller = Char.GetController())
+		{
+			Controller->SetControlRotation(FRotator(Pitch, Controller->GetControlRotation().Yaw, 0.0f));
+		}
+	};
+
+	auto Turn = [](AFPSCharacter& Char, float Yaw)
+	{
+		if (AController* Controller = Char.GetController())
+		{
+			Controller->SetControlRotation(FRotator(-4.0f, Yaw, 0.0f));
+		}
+	};
+
 	// From where you stand, damage from a point at that angle (degrees, 0 = in front) and height.
 	auto HitFrom = [this](AFPSCharacter& Char, float Damage, float Angle)
 	{
@@ -131,6 +149,26 @@ void AFPSActionTest::BuildActions()
 			nullptr, { 0.4f, 0.8f, 1.2f, 1.6f, 2.0f }, 2.2f },
 		{ TEXT("aim"), Spawn, { { 0.0f, [](AFPSCharacter& C) { C.StartADS(); } } }, nullptr, { 0.1f, 0.3f, 0.6f, 1.0f, 1.5f }, 1.8f },
 		{ TEXT("wall"), At(WallSpot), { { 1.0f, [](AFPSCharacter& C) { C.StartADS(); } } }, nullptr, { 0.2f, 0.6f, 1.2f, 1.5f, 1.8f }, 2.0f },
+		{ TEXT("crouchaim"), At(OpenSpot), { { 0.0f, [this](AFPSCharacter&) { Press(CrouchAction); } }, { 0.7f, [](AFPSCharacter& C) { C.StartADS(); } } },
+			nullptr, { 0.6f, 0.8f, 1.0f, 1.4f, 1.8f }, 2.0f },
+		{ TEXT("look"), At(OpenSpot), {
+			{ 0.0f, [Look](AFPSCharacter& C) { Look(C, -35.0f); } }, { 0.6f, [Look](AFPSCharacter& C) { Look(C, -65.0f); } },
+			{ 1.1f, [Look](AFPSCharacter& C) { Look(C, 20.0f); } }, { 1.6f, [Look](AFPSCharacter& C) { Look(C, 45.0f); } } },
+			nullptr, { 0.4f, 0.9f, 1.4f, 1.9f, 2.2f }, 2.4f },
+		{ TEXT("room"), [this](AFPSCharacter&) { BuildCorridor(OpenSpot); return FTransform(FRotator::ZeroRotator, OpenSpot); }, {
+			{ 0.6f, [this, Forward](AFPSCharacter&) { Hold(MoveAction, FInputActionValue(FVector2D(Forward))); } },
+			{ 1.3f, [this, Turn](AFPSCharacter& C) { Release(MoveAction); Turn(C, -20.0f); } },  // along the wall, but not quite
+			{ 1.9f, [Turn](AFPSCharacter& C) { Turn(C, 35.0f); } },
+			{ 2.4f, [Turn](AFPSCharacter& C) { Turn(C, 0.0f); C.StartADS(); } } },
+			nullptr, { 0.3f, 1.2f, 1.8f, 2.3f, 2.9f }, 3.1f },
+		{ TEXT("stairs"), [this](AFPSCharacter&) { return FTransform(FRotator::ZeroRotator, BuildStairs(OpenSpot)); }, {
+			{ 0.0f, [this, Forward](AFPSCharacter&) { Hold(MoveAction, FInputActionValue(FVector2D(Forward))); } },
+			{ 0.9f, [](AFPSCharacter& C) { C.StartADS(); } } },
+			[this](AFPSCharacter& C, float) { Log(C, TEXT("step")); }, { 0.6f, 0.8f, 1.1f, 1.4f, 1.7f }, 2.4f },
+		{ TEXT("climb"), [this](AFPSCharacter&) { BuildStairs(OpenSpot); return FTransform(FRotator(0.0f, 180.0f, 0.0f), OpenSpot + FVector(1100.0f, 0.0f, 0.0f)); }, {
+			{ 0.0f, [this, Forward](AFPSCharacter&) { Hold(MoveAction, FInputActionValue(FVector2D(Forward))); } },
+			{ 1.2f, [](AFPSCharacter& C) { C.StartADS(); } } },
+			[this](AFPSCharacter& C, float) { Log(C, TEXT("step")); }, { 0.6f, 0.9f, 1.1f, 1.4f, 1.8f }, 2.6f },
 
 		// Hands and gun (A2 to A4).
 		{ TEXT("fire"), Spawn, { { 0.0f, [](AFPSCharacter& C) { C.StartFire(); } }, { 0.75f, [](AFPSCharacter& C) { C.StopFire(); } } },
@@ -293,7 +331,52 @@ void AFPSActionTest::FinishAction(AFPSCharacter& Char)
 		SetActorTickEnabled(false);
 		return;
 	}
+	for (const TObjectPtr<AActor>& Wall : Corridor)
+	{
+		if (Wall)
+		{
+			Wall->Destroy();
+		}
+	}
+	Corridor.Reset();
 	ResetPlayer(Char, Actions[Current].Start(Char));
+}
+
+void AFPSActionTest::BuildCorridor(const FVector& Stand)
+{
+	// 160 cm wide and 240 cm high, like the passages below deck; closed 130 cm behind the operator.
+	AddBlock(Stand + FVector(370.0f, 90.0f, 120.0f), FVector(1000.0f, 20.0f, 240.0f));
+	AddBlock(Stand + FVector(370.0f, -90.0f, 120.0f), FVector(1000.0f, 20.0f, 240.0f));
+	AddBlock(Stand + FVector(370.0f, 0.0f, 250.0f), FVector(1000.0f, 200.0f, 20.0f));
+	AddBlock(Stand + FVector(-140.0f, 0.0f, 130.0f), FVector(20.0f, 200.0f, 260.0f));
+}
+
+FVector AFPSActionTest::BuildStairs(const FVector& Foot)
+{
+	constexpr int32 Steps = 24;
+	constexpr float Rise = 18.0f;
+	constexpr float Tread = 32.0f;
+	const float Top = Steps * Rise;
+	AddBlock(Foot + FVector(0.0f, 0.0f, Top * 0.5f), FVector(300.0f, 300.0f, Top));
+	for (int32 Step = 1; Step < Steps; ++Step)
+	{
+		const float Height = Top - Step * Rise;
+		AddBlock(Foot + FVector(150.0f + (Step - 0.5f) * Tread, 0.0f, Height * 0.5f), FVector(Tread, 300.0f, Height));
+	}
+	return Foot + FVector(0.0f, 0.0f, Top);
+}
+
+void AFPSActionTest::AddBlock(const FVector& Centre, const FVector& Size)
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	AStaticMeshActor* Actor = GetWorld()->SpawnActor<AStaticMeshActor>(Centre, FRotator::ZeroRotator);
+	if (Actor && Cube)
+	{
+		Actor->SetMobility(EComponentMobility::Movable);
+		Actor->GetStaticMeshComponent()->SetStaticMesh(Cube);
+		Actor->SetActorScale3D(Size / 100.0f);
+		Corridor.Add(Actor);
+	}
 }
 
 void AFPSActionTest::ResetPlayer(AFPSCharacter& Char, const FTransform& Where)
@@ -320,7 +403,7 @@ void AFPSActionTest::ResetPlayer(AFPSCharacter& Char, const FTransform& Where)
 	FVector Location = Where.GetLocation();
 	FHitResult Floor;
 	FCollisionQueryParams Params(TEXT("ActionTestFloor"), false, &Char);
-	if (GetWorld()->LineTraceSingleByChannel(Floor, Location + FVector(0.0f, 0.0f, 400.0f), Location - FVector(0.0f, 0.0f, 400.0f), ECC_Visibility, Params))
+	if (GetWorld()->LineTraceSingleByChannel(Floor, Location + FVector(0.0f, 0.0f, 150.0f), Location - FVector(0.0f, 0.0f, 400.0f), ECC_Visibility, Params))
 	{
 		Location.Z = Floor.ImpactPoint.Z + Char.GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0f;
 	}
@@ -399,6 +482,10 @@ FVector AFPSActionTest::SideCameraLocation(const AFPSCharacter& Char) const
 	{
 		Eye = Pelvis - SideDirection * 380.0f + Forward * 40.0f + FVector(0.0f, 0.0f, 30.0f);
 	}
+	if (Corridor.Num() > 0)
+	{
+		Eye = Pelvis + Forward * 330.0f + FVector(0.0f, 0.0f, 60.0f);  // walls on both sides: from the front
+	}
 	return Eye;
 }
 
@@ -408,11 +495,12 @@ void AFPSActionTest::Log(const AFPSCharacter& Char, const TCHAR* What) const
 	const UAnimInstance* Anim = Char.GetMesh() ? Char.GetMesh()->GetAnimInstance() : nullptr;
 	const UAnimMontage* Montage = Anim ? Anim->GetCurrentActiveMontage() : nullptr;
 	const UCharacterMovementComponent* Move = Char.GetCharacterMovement();
-	const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
-	const float ArmToCamera = PC && PC->PlayerCameraManager ? FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(), Char.GetMesh()->GetSocketLocation(TEXT("pelvis"))) : -1.0f;
-	UE_LOG(LogTemp, Log, TEXT("[ActionTest] %s %s t=%.2f: at %s, speed %.0f, %s%s%s, weapon %s ammo %d, montage %s, camera %.0f cm from the pelvis"),
+	const FVector Eye = Char.FollowCamera ? Char.FollowCamera->GetComponentLocation() : FVector::ZeroVector;  // not the view: that may be the side camera
+	const float FeetZ = Char.GetActorLocation().Z - Char.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float ArmToCamera = FVector::Dist(Eye, Char.GetMesh()->GetSocketLocation(TEXT("pelvis")));
+	UE_LOG(LogTemp, Log, TEXT("[ActionTest] %s %s t=%.2f: at %s, speed %.0f, %s%s%s, weapon %s ammo %d, montage %s, camera %.0f cm from the pelvis, above the feet: pelvis %.0f, head %.0f, camera %.0f"),
 		Current >= 0 && Current < Actions.Num() ? *Actions[Current].Name : TEXT("-"), What, Clock, *Char.GetActorLocation().ToCompactString(),
 		Char.GetVelocity().Size2D(), Move ? *Move->GetMovementName() : TEXT("?"), Char.bIsCrouched ? TEXT(", crouched") : TEXT(""),
 		Char.IsDead() ? TEXT(", dead") : TEXT(""), Weapon ? *Weapon->GetName() : TEXT("none"), Weapon ? Weapon->GetCurrentAmmo() : -1,
-		Montage ? *Montage->GetName() : TEXT("none"), ArmToCamera);
+		Montage ? *Montage->GetName() : TEXT("none"), ArmToCamera, Char.GetMesh()->GetSocketLocation(TEXT("pelvis")).Z - FeetZ, Char.GetMesh()->GetSocketLocation(TEXT("head")).Z - FeetZ, Eye.Z - FeetZ);
 }

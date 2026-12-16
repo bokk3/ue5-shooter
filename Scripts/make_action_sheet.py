@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Saved", "Screenshots", "ActionTest")
 GROUPS = {  # the order of FPSActionTest.cpp
-    "camera": ["idle", "move", "sprint", "crouch", "aim", "wall"],
+    "camera": ["idle", "move", "sprint", "crouch", "aim", "crouchaim", "look", "wall", "room", "stairs", "climb"],
     "weapons": ["fire", "reload", "switch", "throw"],
     "moves": ["dive", "slide", "shoulder", "vault"],
     "body": ["hit", "death"],

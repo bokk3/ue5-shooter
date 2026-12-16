@@ -59,6 +59,7 @@
 #include "GenericPlatform/GenericPlatformMisc.h"
 #include "TimerManager.h"
 #include "Character/FPSWearableComponent.h"
+#include "Character/FPSOperatorCameraComponent.h"
 
 namespace
 {
@@ -276,6 +277,7 @@ AFPSCharacter::AFPSCharacter(const FObjectInitializer& ObjectInitializer)
 	OperatorGearComponent = CreateDefaultSubobject<UFPSOperatorGearComponent>(TEXT("OperatorGearComponent"));
 	BeltGearComponent = CreateDefaultSubobject<UFPSBeltGearComponent>(TEXT("BeltGearComponent"));
 	BreathVaporComponent = CreateDefaultSubobject<UFPSBreathVaporComponent>(TEXT("BreathVaporComponent"));
+	OperatorCamera = CreateDefaultSubobject<UFPSOperatorCameraComponent>(TEXT("OperatorCamera"));
 	WearableComponent = CreateDefaultSubobject<UFPSWearableComponent>(TEXT("WearableComponent"));
 	// Default kit until loadouts choose the gear (roadmap B2). Fitted in Scripts/create_wearables.py.
 	for (const TCHAR* Item : { TEXT("Helmet_HighCut_Tan"), TEXT("Headset"), TEXT("PlateCarrier"), TEXT("KneePad_L"), TEXT("KneePad_R") })
@@ -646,8 +648,8 @@ namespace
 void AFPSCharacter::SetupSampleLocomotionRig()
 {
 	// The sample Blueprint supplies mesh and AnimBP. Retire the legacy rig pieces that would otherwise
-	// compete with it, and replace the sample's cinematic camera rigs with a fixed over-the-shoulder
-	// camera: in competitive play the view must be predictable and identical for everyone.
+	// compete with it, and replace the sample's cinematic camera rigs with our own over-the-shoulder
+	// camera (UFPSOperatorCameraComponent).
 	for (UActorComponent* Component : GetComponents())
 	{
 		if (Component && Component->GetClass()->GetName().Contains(TEXT("GameplayCamera")))
@@ -659,11 +661,9 @@ void AFPSCharacter::SetupSampleLocomotionRig()
 	{
 		CameraBoom->Activate();
 		CameraBoom->bUsePawnControlRotation = true;
-		CameraBoom->TargetArmLength = SampleCameraArmLength;
-		CameraBoom->SocketOffset = SampleCameraSocketOffset;
 		CameraBoom->bEnableCameraLag = false;
 		CameraBoom->bEnableCameraRotationLag = false;
-		CameraBoom->bDoCollisionTest = true;
+		OperatorCamera->Snap();
 	}
 	if (FollowCamera)
 	{
@@ -1151,13 +1151,9 @@ void AFPSCharacter::Tick(float DeltaTime)
 			if (bUseSampleLocomotion && IsLocallyControlled())
 			{
 				KeepOnlyOperatorCameraActive();
-				if (CameraBoom && FollowCamera && !bIsDead)
+				if (!bIsDead)
 				{
-					// Aiming: the camera comes in over the shoulder and zooms.
-					const float Speed = bIsAiming ? 16.0f : 12.0f;
-					CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, bIsAiming ? SampleADSArmLength : SampleCameraArmLength, DeltaTime, Speed);
-					CameraBoom->SocketOffset = FMath::VInterpTo(CameraBoom->SocketOffset, bIsAiming ? SampleADSSocketOffset : SampleCameraSocketOffset, DeltaTime, Speed);
-					FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, bIsAiming ? ADSFOV : DefaultFOV, DeltaTime, Speed));
+					OperatorCamera->UpdateCamera(RealDeltaTime, bIsAiming);
 				}
 				ApplyDebugCameraOrbit(CameraBoom, GetActorRotation().Yaw, true);
 			}
@@ -1740,6 +1736,10 @@ void AFPSCharacter::HandleOnDeath(AActor* KillerActor)
 		CameraBoom->bDoCollisionTest = true;
 		CameraBoom->ProbeSize = 12.0f;
 		CameraBoom->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform, TEXT("pelvis"));
+		if (bUseSampleLocomotion)
+		{
+			OperatorCamera->FollowBody();
+		}
 	}
 
 	if (GetCapsuleComponent())
