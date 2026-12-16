@@ -156,8 +156,9 @@ the bay filling up with water.
 - **New code:** collect objective, flashlight guards who start out searching, start gear per mission. The rising tide is `AFPSMissionWater`.
 - **Use again:** `Tetrapod`, `Rocks_Cluster`, `Driftwood`, `FishingBoat_Beached`, `LifeguardTower`, `BeachKiosk`, `CrabPots`, `Buoy`,
   `BoatRope_Coil`, `Anchor_Rusty`, `DuneFence`, `Pier_Section`, `Seawall_Stairs`, `PalmTree`, `SandbagWall`, `StreetLamp`, `FieldRadioStation`
-- **New models (8):** `Coast_LifeboatWreck`, `Coast_TrawlerWreck` (hero: the landmark in the middle of the beach), `Coast_OutboardMotor`,
-  `Coast_IceChest`, `Coast_NetPile`, `Coast_FlareGun`, `Coast_LighthouseLamp`, `Coast_Buggy`
+- **New models (40), the key ones:** `Coast_LifeboatWreck`, `Coast_TrawlerWreck` (hero: the landmark in the middle of the beach), `Coast_OutboardMotor`,
+  `Coast_IceChest`, `Coast_NetPile`, `Coast_FlareGun`, `Coast_LighthouseLamp`, `Coast_Buggy`.
+  Prompts and sizes: [MISSIONS_3_TO_5_ASSETS.md](MISSIONS_3_TO_5_ASSETS.md#mission-3-baía-brava)
 - **Co-op thought:** the tide and the radio parts are shared. Works with two.
 
 ---
@@ -187,8 +188,9 @@ Legs 2, 3 and 4 can be done in any order. What you did first changes the rest: p
 - **Use again:** `Container20_Red`, `Forklift`, `CraneHook`, `StorageTank`, `Catwalk`, `Staircase_Steel`, `Scaffolding`, `Gate_BarbedWire`, `ChainLinkFence`,
   `JerseyBarrier`, `HazardBollard`, `Floodlight`, `IBeamStack`, `Pallet`, `Generator`, `ControlCabinet`, `Car_RustedHatchback`, `RuggedLaptop`, `C4Charge`, `TireStack`,
   and from mission two `Container20_Reefer`, `Container20_Tank`, `Deck_Searchlight`, `Deck_Bollards`
-- **New models (12):** `Port_SiteOffice`, `Port_TractorTruck`, `Port_ReachStacker` (hero), `Port_CarCrusher`, `Port_ScrapPile`, `Port_ScrapBale`, `Port_GrabClaw`,
-  `Port_CraneCab`, `Port_ServerRack`, `Port_WeighBooth`, `Gear_WeldingMask`, `Gear_HeavyHelmet`
+- **New models (40), the key ones:** `Port_SiteOffice`, `Port_TractorTruck`, `Port_ReachStacker` (hero), `Port_CarCrusher`, `Port_ScrapPile`, `Port_ScrapBale`, `Port_GrabClaw`,
+  `Port_CraneCab`, `Port_ServerRack`, `Port_WeighBooth`, `Gear_WeldingMask`, `Gear_HeavyHelmet`.
+  Prompts and sizes: [MISSIONS_3_TO_5_ASSETS.md](MISSIONS_3_TO_5_ASSETS.md#mission-4-ferro-velho)
 - **Co-op thought:** splitting up over the three targets is the obvious thing to do. The alarm is shared.
 
 ---
@@ -217,8 +219,9 @@ back doors closing on the hill.
 - **New code:** companion, helicopter with a searchlight, smoke that blocks sight (`AFPSMissionSteam` does that already), daylight moods.
 - **Use again:** the whole favela kit of mission one, `House_BrickSmall`, `House_TwoStory`, `WaterTank_Blue`, `SatelliteDish`, `ACUnit_Rusty`, `Clothesline`,
   `FoodStall`, `BeerCrates`, `PatioChair`, `GasCylinder_LPG`, `Motorcycle_Old`, `UtilityPole_Wires`, `Staircase_Concrete`, `RoofSheet_Rusty`, `SmokeGrenade`, `TransportHelicopter`
-- **New models (9):** `Favela_Van`, `Favela_CableCabin` (hero: an abandoned cable car station on the hill), `Favela_SoundSystem`, `Favela_MarketCrates`,
-  `Favela_PoolTable`, `Favela_BarberChair`, `Favela_ArcadeCabinet`, `Favela_Barbecue`, `Gear_ShoulderBag`
+- **New models (40), the key ones:** `Favela_Van`, `Favela_CableCabin` (hero: an abandoned cable car station on the hill), `Favela_SoundSystem`, `Favela_MarketCrates`,
+  `Favela_PoolTable`, `Favela_BarberChair`, `Favela_ArcadeCabinet`, `Favela_Barbecue`, `Gear_ShoulderBag`.
+  Prompts and sizes: [MISSIONS_3_TO_5_ASSETS.md](MISSIONS_3_TO_5_ASSETS.md#mission-5-rocha-velha)
 - **Co-op thought:** Tomé follows whoever called him last.
 
 ---
@@ -245,8 +248,9 @@ cradle in the burning plane, and an old dam on the pilot's map.
 - **New code:** marking with the drone, stop-it-in-time objective, placing a `Claymore` and a `DeployableShield`.
 - **Use again:** the jungle of mission one, the hangar shell, `MilitaryJeep`, `TransportHelicopter`, `HescoBarrier`, `SandbagWall`, `SandbagStack`, `JerseyBarrier`,
   `AirdropCrate`, `AmmoCrate`, `AmmoCan`, `WeaponCases`, `WeaponRack`, `JerryCan`, `OilDrum_Rusty`, `Generator`, `Floodlight`, `TacticalTable`, `Whiteboard_Map`, `ReconDrone`
-- **New models (9):** `Air_CargoPlane` (hero: ask Trellis for the body, build the wings from kit pieces), `Air_PropEngine`, `Air_TowerCab`, `Air_FuelTruck`,
-  `Air_FuelBladder`, `Air_BaggageTug`, `Air_RunwayLight`, `Air_RadarDish`, `Air_MountedGun`
+- **New models (40), the key ones:** `Air_CargoPlane` (hero: ask Trellis for the body, build the wings from kit pieces), `Air_PropEngine`, `Air_TowerCab`, `Air_FuelTruck`,
+  `Air_FuelBladder`, `Air_BaggageTug`, `Air_RunwayLight`, `Air_RadarDish`, `Air_MountedGun`.
+  Prompts and sizes: [MISSIONS_6_TO_8_ASSETS.md](MISSIONS_6_TO_8_ASSETS.md#mission-6-pista-9)
 - **Co-op thought:** marking with the drone and the three ways to stop the plane were made for two.
 
 ---
@@ -278,8 +282,9 @@ jammed now is open then. A bridge that is there now has not fallen yet then.
 - **Use again:** `ControlCabinet`, `Pipe_Valve`, `Generator`, `LoadoutLocker`, `CeilingLight`, `Catwalk`, `Staircase_Steel`, `StorageTank`, `ToolChest`, and from mission
   two `Hold_ContainmentPod`, `Hold_FermiCore`, `Hold_CoreCradle`, `Hold_LabTerminal`, `Hold_CryoUnit`, `Hold_HazmatSuit`, `Engine_GaugePanel`, `Engine_PipeManifold`,
   `Engine_BreakerSwitch`, `Ship_WatertightDoor`
-- **New models (10):** `Lab_RingSegment` (hero: one piece, placed in a circle around the core), `Lab_Turbine` (hero), `Lab_Console`, `Lab_SampleFridge`, `Lab_BlastDoor`,
-  `Lab_WarningLamp`, `Lab_Desk`, `Lab_OfficeChair`, `Lab_RobotArm`, `Gear_LabHelmet`
+- **New models (40), the key ones:** `Lab_RingSegment` (hero: one piece, placed in a circle around the core), `Lab_Turbine` (hero), `Lab_Console`, `Lab_SampleFridge`, `Lab_BlastDoor`,
+  `Lab_WarningLamp`, `Lab_Desk`, `Lab_OfficeChair`, `Lab_RobotArm`, `Gear_LabHelmet`.
+  Prompts and sizes: [MISSIONS_6_TO_8_ASSETS.md](MISSIONS_6_TO_8_ASSETS.md#mission-7-câmara-zero)
 - **Co-op thought:** everybody switches together. The time of the level is one value on the server.
 
 ---
@@ -307,8 +312,9 @@ jammed now is open then. A bridge that is there now has not fallen yet then.
 - **Use again:** `Catwalk`, `Staircase_Steel`, `StorageTank`, `Pipe_Valve`, `Generator`, `CraneHook`, `Scaffolding`, `Container20_Red`, `Floodlight`, `TransportHelicopter`,
   and from mission two `Boat_BoardingRIB`, `Ship_WatertightDoor`, `Ship_BulkheadLight`, `Ship_AlarmBeacon`, `Ship_PAHorn`, `Deck_Crane`, `Engine_ControlDesk`, `Engine_ValveWheel`,
   `Escape_Lifeboat`, `Hold_FermiCore`
-- **New models (9):** `Rig_CoreRing` (hero), `Rig_DrillFloor` (hero), `Rig_LegNode` (one joint, used everywhere), `Rig_MudPump`, `Rig_PressureVessel`, `Rig_ControlDesk`, `Rig_FlareTip`,
-  `Rig_SuitLocker`, `Gear_SquadHelmet`
+- **New models (40), the key ones:** `Rig_CoreRing` (hero), `Rig_DrillFloor` (hero), `Rig_LegNode` (one joint, used everywhere), `Rig_MudPump`, `Rig_PressureVessel`, `Rig_ControlDesk`, `Rig_FlareTip`,
+  `Rig_SuitLocker`, `Gear_SquadHelmet`.
+  Prompts and sizes: [MISSIONS_6_TO_8_ASSETS.md](MISSIONS_6_TO_8_ASSETS.md#mission-8-maré-cheia)
 - **Co-op thought:** the last choice counts once. Both have to agree.
 
 ---

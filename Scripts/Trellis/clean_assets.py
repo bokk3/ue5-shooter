@@ -169,7 +169,7 @@ def clean(name, src, dst, sp):
 for name, sp in S.items():
     if ONLY and name not in ONLY:
         continue
-    found = glob.glob(os.path.join(SRC, "0*", "*", f"{name}.glb"))
+    found = glob.glob(os.path.join(SRC, "[0-9][0-9]_*", "*", f"{name}.glb"))
     if not found:
         print(f"CLEAN_MISSING {name}")
         continue

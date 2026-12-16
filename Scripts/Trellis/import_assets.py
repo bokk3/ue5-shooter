@@ -83,7 +83,7 @@ def main():
     if not os.path.isdir(CLEAN):
         raise RuntimeError(f"NF_TRELLIS_CLEAN not found: '{CLEAN}'")
     done, failed = 0, []
-    for path in sorted(glob.glob(os.path.join(CLEAN, "0*", "*", "*.glb"))):
+    for path in sorted(glob.glob(os.path.join(CLEAN, "[0-9][0-9]_*", "*", "*.glb"))):
         name = os.path.splitext(os.path.basename(path))[0]
         sp = S.get(name)
         if not sp or (ONLY and name not in ONLY):
