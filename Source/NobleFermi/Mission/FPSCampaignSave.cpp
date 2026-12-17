@@ -48,8 +48,19 @@ void UFPSCampaignSave::Save()
 	}
 }
 
+void UFPSCampaignSave::SaveCheckpoint(const FFPSMissionCheckpoint& NewCheckpoint)
+{
+	Checkpoint = NewCheckpoint;
+	UE_LOG(LogTemp, Log, TEXT("[Campaign] checkpoint: %s, zone %d, %.0fs, %d events"), *Checkpoint.Mission.ToString(), Checkpoint.Zone, Checkpoint.Seconds, Checkpoint.Events.Num());
+	Save();
+}
+
 void UFPSCampaignSave::RecordWin(FName MissionId, float Seconds, int32 Deaths)
 {
+	if (Checkpoint.Mission == MissionId)
+	{
+		Checkpoint = FFPSMissionCheckpoint();
+	}
 	FFPSMissionRecord& Record = Records.FindOrAdd(MissionId);
 	const bool bFirst = Record.TimesFinished++ == 0;
 	Record.BestSeconds = bFirst ? Seconds : FMath::Min(Record.BestSeconds, Seconds);

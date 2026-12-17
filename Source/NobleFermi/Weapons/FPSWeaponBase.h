@@ -188,6 +188,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Transforms")
 	FVector GetMuzzleWorldLocation() const;
 
+	/** Degrees to each side in the hands of a guard; a sniper has much less. */
+	float BotSpread = 2.4f;
+
 	/** A machete or a knife: no ammo, no sights. Firing it swings it (UFPSMeleeComponent). */
 	bool IsBlade() const;
 

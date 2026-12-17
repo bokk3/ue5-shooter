@@ -1,7 +1,7 @@
 """UE (headless): import the mission's generated art from Saved/MissionArt and build its materials.
 
   .\\Scripts\\run_ue_python.ps1 -Script Scripts\\Mission\\import_mission_assets.py -Tag MissionArt
-  set NF_MISSION_STEPS=textures,materials,meshes,audio   (default: all; use "materials" to rebuild only the materials)
+  set NF_MISSION_STEPS=textures,materials,meshes,audio   (default: all; use "materials" to rebuild only the materials, "sky" only the sky and the sea, "port" only the paint of mission four)
 
 Everything lands in /Game/NobleFermi/Mission. Needs make_layout.py, make_textures.py, make_meshes.py, make_audio.py and make_storm_audio.py first,
 and the favela kit (Scripts/Favela) for the street textures.
@@ -313,6 +313,8 @@ float3 glow = lerp(float3(0.20, 0.12, 0.17), float3(1.25, 0.46, 0.15), az * az);
 float3 dawn = lerp(glow, float3(0.26, 0.24, 0.34), smoothstep(0.0, 0.28, up));
 dawn = lerp(dawn, float3(0.060, 0.095, 0.21), smoothstep(0.18, 0.85, up));
 float3 sky = lerp(night, dawn, Dawn * Dawn);
+// A low grey lid instead: day, and no sun to be seen.
+sky = lerp(sky, float3(0.40, 0.43, 0.46) * lerp(1.15, 0.62, sqrt(up)), Grey);
 """
 
 
@@ -320,25 +322,44 @@ def sky():
     g = Graph("M_Mis_Sky", two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_UNLIT, is_sky=False)
     wp, cam, t, dawn = g.node("WorldPosition"), g.node("CameraPositionWS"), g.node("Time"), g.scalar("Dawn", 0.0)
     cuv = g.code(F2, "float3 d = normalize(WP - Cam); return d.xy / (max(d.z, 0.0) + 0.16) * 0.16 + T * float2(0.0012, 0.0005);", WP=wp, Cam=cam, T=t)
-    cloud = g.tex("Cloud", f"{FAV}/T_Grime_M", cuv)
     col = g.code(F3, "float3 d = normalize(WP - Cam);" + SKY_HLSL + """
-float c = smoothstep(0.42, 0.85, M.r + 0.35 * (M.b - 0.5)) * smoothstep(0.015, 0.22, d.z);
+// Clouds: five layers of smooth noise. A texture shows its pixels when it is stretched over a whole sky.
+float2 p = UV * 4.0 + 17.3;
+float n = 0, a = 0.52;
+for (int k = 0; k < 5; ++k)
+{
+    float2 i = floor(p), u = frac(p);
+    u = u * u * (3 - 2 * u);
+    // In whole numbers: with sin() two neighbours disagree about the corner they share, and you see the seam.
+    uint4 cx = (uint)((int)i.x + 100000) + uint4(0, 1, 0, 1), cy = (uint)((int)i.y + 100000) + uint4(0, 0, 1, 1);
+    uint4 q4 = (cx * 1597334677u) ^ (cy * 3812015801u);
+    q4 ^= q4 >> 15; q4 *= 2246822519u; q4 ^= q4 >> 13; q4 *= 3266489917u; q4 ^= q4 >> 16;
+    float4 h = float4(q4 >> 8) / 16777215.0;
+    n += a * lerp(lerp(h.x, h.y, u.x), lerp(h.z, h.w, u.x), u.y);
+    p = float2(0.80 * p.x - 0.60 * p.y, 0.60 * p.x + 0.80 * p.y) * 2.03 + 5.1;
+    a *= 0.5;
+}
+float c = smoothstep(0.48, 0.78, n) * smoothstep(0.015, 0.22, d.z);
 float3 cell = floor(d * 190);
 float3 q = frac(sin(float3(dot(cell, float3(127.1, 311.7, 74.7)), dot(cell, float3(269.5, 183.3, 246.1)), dot(cell, float3(113.5, 271.9, 124.6)))) * 43758.5453);
 float star = smoothstep(0.30, 0.0, length(frac(d * 190) - 0.2 - 0.6 * q)) * step(0.975, q.x) * (0.4 + q.y) * (0.75 + 0.25 * sin(T * 3 + q.z * 40));
-sky += star * float3(0.55, 0.62, 0.75) * smoothstep(0.05, 0.3, d.z) * (1 - c) * saturate(1 - Dawn * 1.6);
+sky += star * float3(0.55, 0.62, 0.75) * smoothstep(0.05, 0.3, d.z) * (1 - c) * saturate(1 - Dawn * 1.6) * (1 - Grey);
 float3 moon = normalize(float3(-0.35, 0.55, 0.62));
 float md = dot(d, moon);
-sky += (smoothstep(0.99935, 0.99955, md) * 1.6 + pow(saturate(md), 900) * 0.18 + pow(saturate(md), 40) * 0.02) * float3(0.75, 0.86, 1.0) * saturate(1 - Dawn * 1.2);
+sky += (smoothstep(0.99935, 0.99955, md) * 1.6 + pow(saturate(md), 900) * 0.18 + pow(saturate(md), 40) * 0.02) * float3(0.75, 0.86, 1.0) * saturate(1 - Dawn * 1.2) * (1 - Grey);
 float3 lit = lerp(float3(0.020, 0.030, 0.042), lerp(float3(0.16, 0.13, 0.20), float3(1.5, 0.62, 0.30), az * az), Dawn * Dawn);
+lit = lerp(lit, float3(0.25, 0.27, 0.30), Grey);
+c = lerp(c, smoothstep(0.30, 0.75, n) * smoothstep(0.02, 0.25, d.z), Grey);
 sky = lerp(sky, lit, c * 0.75);
 float3 sun = normalize(float3(1.0, 0.28, 0.035));
 float sd = saturate(dot(d, sun));
-sky += (smoothstep(0.9993, 0.9997, sd) * 9 + pow(sd, 700) * 1.6 + pow(sd, 30) * 0.25) * float3(1.0, 0.55, 0.22) * smoothstep(0.72, 1.0, Dawn);
+sky += (smoothstep(0.9993, 0.9997, sd) * 9 + pow(sd, 700) * 1.6 + pow(sd, 30) * 0.25) * float3(1.0, 0.55, 0.22) * smoothstep(0.72, 1.0, Dawn) * (1 - Grey);
 return sky * Strength;
-""", WP=wp, Cam=cam, T=t, Dawn=dawn, M=(cloud, "RGB"), Strength=g.scalar("Strength", 1.0))
+""", WP=wp, Cam=cam, T=t, Dawn=dawn, UV=cuv, Grey=g.scalar("Grey", 0.0), Strength=g.scalar("Strength", 1.0))
     g.out(emissive_color=col)
-    mi("MI_Mis_Sky", g.done())
+    m = g.done()
+    mi("MI_Mis_Sky", m)
+    mi("MI_Mis_SkyGrey", m, {"Grey": 1.0})
 
     # Opaque water: cheap, and nobody looks through it at dawn.
     g = Graph("M_Mis_Water", shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
@@ -361,24 +382,36 @@ float f = 0.03 + 0.97 * pow(1 - saturate(dot(-v, n)), 5);
 float3 deep = lerp(float3(0.0035, 0.008, 0.011), float3(0.020, 0.055, 0.070), Dawn * Dawn);
 float3 c = lerp(deep, sky, f);
 float sd = saturate(dot(d, normalize(float3(1.0, 0.28, 0.06))));
-c += (pow(sd, 220) * 3.0 + pow(sd, 24) * 0.22) * float3(1.0, 0.50, 0.20) * smoothstep(0.6, 1.0, Dawn);
+c += (pow(sd, 220) * 3.0 + pow(sd, 24) * 0.22) * float3(1.0, 0.50, 0.20) * smoothstep(0.6, 1.0, Dawn) * (1 - Grey);
 float md = saturate(dot(d, normalize(float3(-0.35, 0.55, 0.62))));
-c += pow(md, 160) * 0.5 * float3(0.7, 0.85, 1.0) * saturate(1 - Dawn * 1.2);
+c += pow(md, 160) * 0.5 * float3(0.7, 0.85, 1.0) * saturate(1 - Dawn * 1.2) * (1 - Grey);
 // Surf running up the beach.
 float shore = WP.x - Shore - (M.b - 0.5) * 420 + sin(WP.y * 0.0021) * 130;
 float wave = frac(shore / 620 + T * 0.09);
 float surf = smoothstep(0.80, 0.97, wave) * smoothstep(1.0, 0.97, wave) * saturate(1 - abs(shore - 250) / 900) * smoothstep(0.25, 0.6, M.r + 0.25 * M.g);
 c = lerp(c, lerp(float3(0.05, 0.065, 0.075), float3(0.75, 0.60, 0.55), Dawn * Dawn), surf * 0.8);
 return c * Strength;
-""", WP=wp, Cam=cam, T=t, Dawn=dawn, M=(foam, "RGB"), Shore=g.scalar("Shore", 26400.0), Strength=g.scalar("Strength", 1.0))
+""", WP=wp, Cam=cam, T=t, Dawn=dawn, M=(foam, "RGB"), Shore=g.scalar("Shore", 26400.0), Grey=g.scalar("Grey", 0.0), Strength=g.scalar("Strength", 1.0))
     g.out(emissive_color=col)
     m = g.done()
     mi("MI_Mis_Water", m)
     mi("MI_Mis_River", m, {"Shore": -900000.0})
+    mi("MI_Mis_RiverGrey", m, {"Shore": -900000.0, "Grey": 1.0})
+
+
+def port():
+    """Painted steel and concrete for the container port (mission four): the same surfaces as the rest, in other colours."""
+    steel, surface = unreal.load_asset(f"{MAT}/M_Mis_Kit"), unreal.load_asset("/Game/Environment/Favela/Materials/M_Favela_Surface")
+    mi("MI_Port_Yellow", steel, {"Chips": 0.35, "Roughness": 0.5, "Metallic": 0.1}, {"Color": (0.62, 0.30, 0.03)})
+    mi("MI_Port_White", steel, {"Chips": 0.18, "Roughness": 0.6}, {"Color": (0.46, 0.47, 0.45)})
+    mi("MI_Port_Blue", steel, {"Chips": 0.35, "Roughness": 0.5, "Metallic": 0.1}, {"Color": (0.045, 0.13, 0.22)})
+    concrete = {f"{k}Tex": f"{FAV}/T_Concrete_{s}" for k, s in (("BaseColor", "BC"), ("Normal", "N"), ("Roughness", "R"))}
+    mi("MI_Port_Ground", surface, {"TileSize": 420, "MacroStrength": 0.6, "GrimeStrength": 0.0, "StreakStrength": 0.0, "RoughnessMul": 0.65}, {"Tint": (0.62, 0.62, 0.60)}, concrete)
+    mi("MI_Port_Plate", surface, {"TileSize": 300, "MacroStrength": 0.4, "GrimeStrength": 0.0, "StreakStrength": 0.0, "RoughnessMul": 0.6, "Metallic": 0.3}, {"Tint": (0.30, 0.31, 0.33)}, concrete)
 
 
 def build_materials():
-    for f in (ground, leaf, kit, glass, bark_rock, flame, sky):
+    for f in (ground, leaf, kit, glass, bark_rock, flame, sky, port):
         f()
 
 
@@ -449,7 +482,7 @@ def import_audio():
         log(f"sound {name}")
 
 
-for step, run in (("textures", import_textures), ("materials", build_materials), ("meshes", import_meshes), ("audio", import_audio)):
+for step, run in (("textures", import_textures), ("materials", build_materials), ("sky", sky), ("port", port), ("meshes", import_meshes), ("audio", import_audio)):
     if step in STEPS:
         run()
 log("done")

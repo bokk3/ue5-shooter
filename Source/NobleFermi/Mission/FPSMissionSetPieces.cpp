@@ -1,15 +1,21 @@
 #include "Mission/FPSMissionSetPieces.h"
+#include "Mission/FPSGuardBrainComponent.h"
 #include "Mission/FPSMissionGameMode.h"
+#include "Mission/FPSMissionGameState.h"
+#include "Mission/FPSMissionPlayerComponent.h"
 #include "Audio/FPSAudioSubsystem.h"
 #include "Camera/CameraTypes.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Character/FPSCharacter.h"
 #include "Components/AudioComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -17,6 +23,7 @@
 #include "Settings/FPSGraphicsOptions.h"
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Weapons/FPSWeaponBase.h"
 
 namespace
 {
@@ -36,21 +43,29 @@ namespace
 		return Camera != nullptr;
 	}
 
+	/** The server's clock, so that a ship rolls the same way for everyone. */
+	float SharedTime(const UWorld* World)
+	{
+		const AGameStateBase* State = World->GetGameState();
+		return float(State ? State->GetServerWorldTimeSeconds() : World->GetTimeSeconds());
+	}
+
 	float Ease(float T)
 	{
 		return FMath::SmoothStep(0.0f, 1.0f, T);
 	}
 }
 
-void AFPSMissionSetPiece::Hear(FName Event)
+void AFPSMissionSetPiece::Hear(FName Event, float Age)
 {
 	if (bStarted)
 	{
+		EventAge = Age;
 		OnMissionEvent(Event);
 	}
 	else
 	{
-		Early.Add(Event);
+		Early.Add({ Event, Age });
 	}
 }
 
@@ -60,9 +75,10 @@ void AFPSMissionSetPiece::Tick(float DeltaSeconds)
 	if (!bStarted)
 	{
 		bStarted = true;
-		for (const FName Event : Early)
+		for (const FEarly& One : Early)
 		{
-			OnMissionEvent(Event);
+			EventAge = One.Age;
+			OnMissionEvent(One.Event);
 		}
 		Early.Empty();
 	}
@@ -118,7 +134,8 @@ void AFPSMissionRoom::OnMissionEvent(FName Event)
 		{
 			From = Live;
 			To = Change.Mood;
-			ChangeSeconds = ChangeLeft = FMath::Max(0.01f, Change.Seconds);
+			ChangeSeconds = FMath::Max(0.01f, Change.Seconds);
+			ChangeLeft = LeftOf(ChangeSeconds);
 		}
 	}
 }
@@ -151,6 +168,9 @@ void AFPSMissionRoom::Tick(float DeltaSeconds)
 AFPSMissionDoor::AFPSMissionDoor()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	bAlwaysRelevant = true;  // a door far away decides what you hear and see through it
+	SetNetUpdateFrequency(10.0f);
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	Hinge = CreateDefaultSubobject<USceneComponent>(TEXT("Hinge"));
 	Hinge->SetupAttachment(RootComponent);
@@ -160,6 +180,13 @@ AFPSMissionDoor::AFPSMissionDoor()
 	Leaf->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
 	Leaf->SetCastShadow(false);
 	Leaf->ComponentTags.Add(TEXT("Metal"));
+}
+
+void AFPSMissionDoor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AFPSMissionDoor, bOpen);
+	DOREPLIFETIME(AFPSMissionDoor, bLocked);
 }
 
 void AFPSMissionDoor::SetLeaf(UStaticMesh* Mesh, const FTransform& RelativeToHinge, UMaterialInterface* Material)
@@ -179,7 +206,10 @@ void AFPSMissionDoor::BeginPlay()
 	Super::BeginPlay();
 	Doors.Add(this);
 	Center = Leaf->Bounds.Origin;
-	bOpen = bStartsOpen;
+	if (HasAuthority())
+	{
+		bOpen = bStartsOpen;
+	}
 	Alpha = bOpen ? 1.0f : 0.0f;
 	ApplyPose();
 }
@@ -266,22 +296,39 @@ void AFPSMissionDoor::ApplyPose()
 
 void AFPSMissionDoor::SetOpen(bool bInOpen)
 {
-	if (bOpen == bInOpen)
+	if (bOpen == bInOpen || !HasAuthority())
 	{
 		return;
 	}
 	bOpen = bInOpen;
-	OpenAge = 0.0f;
-	if (USoundBase* Sound = bOpen ? OpenSound : CloseSound)
-	{
-		UFPSAudioSubsystem::PlaySpatialSoundWithFalloff(this, Sound, Center, 1.0f, 250.0f, 3500.0f, FMath::FRandRange(0.95f, 1.05f));
-	}
+	OnRep_Open();
 	UE_LOG(LogTemp, Log, TEXT("[Mission] %s %s"), *GetActorNameOrLabel(), bOpen ? TEXT("opens") : TEXT("shuts"));
 	if (bOpen && !bRaised && !RaiseWhenOpened.IsNone())
 	{
 		bRaised = true;
 		Raise(this, RaiseWhenOpened);
 	}
+}
+
+void AFPSMissionDoor::OnRep_Open()
+{
+	OpenAge = 0.0f;
+	if (!HasActorBegunPlay())
+	{
+		return;  // joined just now: BeginPlay puts the door where it belongs, without a sound
+	}
+	if (USoundBase* Sound = bOpen ? OpenSound : CloseSound)
+	{
+		UFPSAudioSubsystem::PlaySpatialSoundWithFalloff(this, Sound, Center, 1.0f, 250.0f, 3500.0f, FMath::FRandRange(0.95f, 1.05f));
+	}
+}
+
+FVector AFPSMissionDoor::GetHandPoint(const FVector& From) const
+{
+	// Near the edge that swings, at elbow height.
+	const FVector Middle = Leaf->Bounds.Origin;
+	const FVector Edge = Middle + (Middle - Hinge->GetComponentLocation()) * 0.75f;
+	return FVector(Edge.X, Edge.Y, From.Z + 8.0f);
 }
 
 void AFPSMissionDoor::Use()
@@ -299,6 +346,10 @@ FString AFPSMissionDoor::GetPrompt() const
 
 void AFPSMissionDoor::OnMissionEvent(FName Event)
 {
+	if (Event.IsNone() || !HasAuthority())
+	{
+		return;  // what comes of it replicates
+	}
 	if (Event == UnlockEvent || Event == OpenEvent)
 	{
 		bLocked = false;
@@ -320,7 +371,7 @@ void AFPSMissionDoor::Tick(float DeltaSeconds)
 
 	FindSides();
 	OpenAge += DeltaSeconds;
-	if (bOpen && CloseAfter > 0.0f && OpenAge > CloseAfter)
+	if (HasAuthority() && bOpen && CloseAfter > 0.0f && OpenAge > CloseAfter)
 	{
 		bool bSomeoneNear = false;
 		for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
@@ -428,10 +479,12 @@ void AFPSMissionSteam::OnMissionEvent(FName Event)
 	if (Event == StartEvent)
 	{
 		bOn = true;
+		Density = FMath::Max(Density, MaxDensity * FMath::Clamp(EventAge / FMath::Max(0.1f, FillSeconds), 0.0f, 1.0f));
 	}
 	else if (Event == StopEvent)
 	{
 		bOn = false;
+		Density *= 1.0f - FMath::Clamp(EventAge / FMath::Max(0.1f, ClearSeconds), 0.0f, 1.0f);
 	}
 }
 
@@ -591,7 +644,7 @@ void AFPSMissionWater::BeginPlay()
 				Floater.Actor = *It;
 				Floater.Rest = It->GetActorTransform();
 				Floater.HalfHeight = It->GetComponentsBoundingBox(true).GetExtent().Z;
-				Floater.Phase = FMath::FRandRange(0.0f, 10.0f);
+				Floater.Phase = FMath::Abs(FMath::Frac(Floater.Rest.GetLocation().X * 0.0137 + Floater.Rest.GetLocation().Y * 0.0071)) * 10.0f;  // the same on every PC
 				It->GetRootComponent()->SetMobility(EComponentMobility::Movable);
 			}
 		}
@@ -612,15 +665,45 @@ void AFPSMissionWater::OnMissionEvent(FName Event)
 		{
 			FromDepth = Depth;
 			ToDepth = Level.Depth;
-			ChangeSeconds = ChangeLeft = FMath::Max(0.1f, Level.Seconds);
+			ChangeSeconds = FMath::Max(0.1f, Level.Seconds);
+			ChangeLeft = LeftOf(ChangeSeconds);
 		}
 	}
+}
+
+namespace
+{
+	/** One wave about every nine seconds, quick in and slow out. */
+	float WavePhase(const UWorld* World)
+	{
+		return SharedTime(World) * 0.7f;
+	}
+
+	float WaveLift(const AFPSMissionWater& Water)
+	{
+		const float Phase = WavePhase(Water.GetWorld());
+		return Water.Surge * FMath::Sin(Phase + 0.45f * FMath::Sin(Phase));
+	}
+}
+
+FVector AFPSMissionWater::PushAt(const UWorld* World, const FVector& Feet)
+{
+	for (const TWeakObjectPtr<AFPSMissionWater>& Weak : Waters)
+	{
+		const AFPSMissionWater* Water = Weak.Get();
+		if (Water && Water->GetWorld() == World && !Water->Push.IsNearlyZero())
+		{
+			const float Grip = FMath::GetMappedRangeValueClamped(FVector2f(30.0f, 90.0f), FVector2f(0.0f, 1.0f), DepthAt(World, Feet));
+			return FVector(Water->Push, 0.0) * Grip * FMath::Cos(WavePhase(World));
+		}
+	}
+	return FVector::ZeroVector;
 }
 
 float AFPSMissionWater::HeightAt(const FVector& Point) const
 {
 	const FVector Offset = Point - GetActorLocation();
-	return GetActorLocation().Z + Depth + Offset.X * Slope.X + Offset.Y * Slope.Y;
+	return GetActorLocation().Z + Depth + Offset.X * Slope.X + Offset.Y * Slope.Y + WaveLift(*this);
 }
 
 void AFPSMissionWater::Tick(float DeltaSeconds)
@@ -642,9 +725,9 @@ void AFPSMissionWater::Tick(float DeltaSeconds)
 	const float Share = LeanShare * FMath::Clamp(Depth / 90.0f, 0.0f, 1.0f);
 	Slope = FVector2D(-Up.X / Up.Z, -Up.Y / Up.Z) * Share;
 	const FVector Normal = FVector(-Slope.X, -Slope.Y, 1.0).GetSafeNormal();
-	Surface->SetWorldLocationAndRotation(GetActorLocation() + FVector(0.0f, 0.0f, Depth), FQuat::FindBetweenNormals(FVector::UpVector, Normal) * GetActorQuat());
+	Surface->SetWorldLocationAndRotation(GetActorLocation() + FVector(0.0f, 0.0f, Depth + WaveLift(*this)), FQuat::FindBetweenNormals(FVector::UpVector, Normal) * GetActorQuat());
 
-	const float Time = GetWorld()->GetTimeSeconds();
+	const float Time = SharedTime(GetWorld());
 	for (const FFloater& Floater : Floaters)
 	{
 		if (AActor* Actor = Floater.Actor.Get())
@@ -736,7 +819,7 @@ void AFPSMissionSound::OnMissionEvent(FName Event)
 	{
 		return;
 	}
-	if (Event == StartEvent)
+	if (Event == StartEvent && (EventAge < 2.0f || Sound->IsLooping()))  // a bang is over by now for who joins later
 	{
 		Audio->FadeIn(FadeSeconds, 1.0f);
 	}
@@ -845,7 +928,8 @@ void AFPSMissionShipMotion::OnMissionEvent(FName Event)
 			ListTo = FVector2D(Change.ListRoll, Change.ListPitch);
 			RollFrom = Roll;
 			RollTo = Change.Roll;
-			ChangeSeconds = ChangeLeft = FMath::Max(0.1f, Change.Seconds);
+			ChangeSeconds = FMath::Max(0.1f, Change.Seconds);
+			ChangeLeft = LeftOf(ChangeSeconds);
 		}
 	}
 }
@@ -864,7 +948,7 @@ FVector AFPSMissionShipMotion::GetTrueUp() const
 void AFPSMissionShipMotion::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	Time += DeltaSeconds;
+	Time = SharedTime(GetWorld());
 	if (ChangeLeft > 0.0f)
 	{
 		ChangeLeft = FMath::Max(0.0f, ChangeLeft - DeltaSeconds);
@@ -941,6 +1025,270 @@ void AFPSMissionShipMotion::Tick(float DeltaSeconds)
 	}
 	LastRoll = Lean.X;
 	LastRollSpeed = RollSpeed;
+}
+
+AFPSMissionFind::AFPSMissionFind()
+{
+	PrimaryActorTick.bCanEverTick = true;  // the base needs it to hear early events
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+	Model = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Model"));
+	Model->SetupAttachment(RootComponent);
+	Model->SetMobility(EComponentMobility::Movable);
+	Model->SetCastShadow(false);
+	bReplicates = true;  // only for the clock of a target; that it is done is an event
+	bAlwaysRelevant = true;
+	SetNetUpdateFrequency(5.0f);
+}
+
+void AFPSMissionFind::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AFPSMissionFind, Since);
+	DOREPLIFETIME(AFPSMissionFind, Stopped);
+	DOREPLIFETIME(AFPSMissionFind, bStaying);
+}
+
+void AFPSMissionFind::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (IsTarget() && !bFound && HasAuthority())
+	{
+		Work(DeltaSeconds);
+	}
+}
+
+float AFPSMissionFind::GetSeconds() const
+{
+	return Since >= 0.0 ? FMath::Max(0.0f, float(SharedTime(GetWorld()) - Since)) : Stopped;
+}
+
+void AFPSMissionFind::Work(float DeltaSeconds)
+{
+	const AFPSMissionGameState* State = AFPSMissionGameState::Get(this);
+	bool bWorking = false;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It && State && !State->HasWon(); ++It)
+	{
+		const AFPSCharacter* Player = It->IsValid() ? Cast<AFPSCharacter>((*It)->GetPawn()) : nullptr;
+		if (!Player || Player->IsDead())
+		{
+			continue;
+		}
+		const UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>();
+		bWorking |= bStaying ? FVector::Dist(Player->GetActorLocation(), GetActorLocation()) < StayRadius
+			: Own && Own->IsUsing() && State->GetZoneIndex() == Zone && FindUsable(GetWorld(), Player->GetActorLocation(), FVector::ZeroVector) == this;
+	}
+	Worked = bWorking ? Worked + DeltaSeconds : bStaying ? Worked : 0.0f;  // let go: start again
+	if (Worked >= (bStaying ? StaySeconds : UseSeconds))
+	{
+		Worked = 0.0f;
+		bWorking = false;
+		if (!bStaying && StaySeconds > 0.0f)
+		{
+			bStaying = true;
+			Raise(this, StartEvent);
+		}
+		else
+		{
+			Raise(this, FoundEvent);
+		}
+	}
+	if (!bWorking)
+	{
+		Since = -1.0;
+		Stopped = Worked;
+	}
+	else if (Since < 0.0)
+	{
+		Since = FMath::Max(0.0f, SharedTime(GetWorld()) - Worked);
+	}
+}
+
+void AFPSMissionFind::SetModel(UStaticMesh* Mesh, float Scale)
+{
+	Modify();
+	Model->Modify();
+	Model->SetStaticMesh(Mesh);
+	Model->SetRelativeScale3D(FVector(Scale));
+	if (Mesh)
+	{
+		Model->SetRelativeLocation(FVector(0.0, 0.0, -Mesh->GetBoundingBox().Min.Z * Scale));  // stands on the actor
+	}
+}
+
+void AFPSMissionFind::OnMissionEvent(FName Event)
+{
+	if (Event == FoundEvent && !Event.IsNone())
+	{
+		bFound = true;
+		if (bVanishes)
+		{
+			SetActorHiddenInGame(true);
+			SetActorEnableCollision(false);
+		}
+	}
+}
+
+FVector AFPSMissionFind::GetMiddle() const
+{
+	return Model->GetStaticMesh() ? Model->Bounds.Origin : GetActorLocation();
+}
+
+AFPSMissionFind* AFPSMissionFind::FindUsable(const UWorld* World, const FVector& From, const FVector& Facing)
+{
+	AFPSMissionFind* Best = nullptr;
+	float BestDistance = 230.0f;
+	for (TActorIterator<AFPSMissionFind> It(World); It; ++It)
+	{
+		const FVector To = It->GetMiddle() - From;
+		const float Distance = To.Size();
+		if (!It->bFound && !It->bStaying && Distance < BestDistance && (Distance < 110.0f || Facing.IsNearlyZero() || FVector::DotProduct(To.GetSafeNormal2D(), Facing.GetSafeNormal2D()) > 0.4f))
+		{
+			BestDistance = Distance;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+int32 AFPSMissionFind::Count(const UWorld* World, int32 ForZone, int32& OutFound)
+{
+	int32 Total = 0;
+	OutFound = 0;
+	for (TActorIterator<AFPSMissionFind> It(World); It; ++It)
+	{
+		if (It->Zone == ForZone || (ForZone < 0 && It->Zone < 0))
+		{
+			++Total;
+			OutFound += It->bFound ? 1 : 0;
+		}
+	}
+	return Total;
+}
+
+AFPSMissionSearchlight::AFPSMissionSearchlight()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+	Head = CreateDefaultSubobject<USceneComponent>(TEXT("Head"));
+	Head->SetupAttachment(RootComponent);
+	Housing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Housing"));
+	Housing->SetupAttachment(Head);
+	Housing->SetMobility(EComponentMobility::Movable);
+	Housing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Housing->SetCastShadow(false);
+	Beam = CreateDefaultSubobject<USpotLightComponent>(TEXT("Beam"));
+	Beam->SetupAttachment(Head);
+	Beam->SetMobility(EComponentMobility::Movable);
+	Beam->SetIntensityUnits(ELightUnits::Candelas);
+	Beam->SetIntensity(1400.0f);
+	Beam->SetLightColor(FLinearColor(0.82f, 0.91f, 1.0f));
+	Beam->SetCastShadows(false);
+	Beam->SetVolumetricScatteringIntensity(5.0f);
+}
+
+void AFPSMissionSearchlight::SetHousing(UStaticMesh* Mesh, float Scale)
+{
+	Modify();
+	Housing->Modify();
+	Housing->SetStaticMesh(Mesh);
+	Housing->SetRelativeScale3D(FVector(Scale));
+	if (Mesh)
+	{
+		// The light comes out of its front, so the housing sits around and behind the beam's start.
+		const FBoxSphereBounds Box = Mesh->GetBounds();
+		Housing->SetRelativeLocation(-(Box.Origin + FVector(Box.BoxExtent.X, 0.0, 0.0)) * Scale);
+	}
+}
+
+void AFPSMissionSearchlight::BeginPlay()
+{
+	Super::BeginPlay();
+	bOn = StartEvent.IsNone();
+	Beam->SetAttenuationRadius(Range);
+	Beam->SetOuterConeAngle(Cone);
+	Beam->SetInnerConeAngle(Cone * 0.55f);
+	Beam->SetVisibility(bOn);
+}
+
+void AFPSMissionSearchlight::OnMissionEvent(FName Event)
+{
+	if (Event.IsNone())
+	{
+		return;
+	}
+	if (Event == StartEvent)
+	{
+		bOn = true;
+	}
+	else if (Event == StopEvent)
+	{
+		bOn = false;
+	}
+	Beam->SetVisibility(bOn);
+}
+
+bool AFPSMissionSearchlight::Catches(const AFPSCharacter* Person) const
+{
+	const FVector From = Beam->GetComponentLocation(), Chest = Person->GetActorLocation() + FVector(0.0f, 0.0f, 20.0f);
+	const FVector To = Chest - From;
+	if (To.Size() > Range || FVector::DotProduct(To.GetSafeNormal(), Beam->GetForwardVector()) < FMath::Cos(FMath::DegreesToRadians(Cone * 0.9f)))
+	{
+		return false;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(Searchlight), false, this);
+	Params.AddIgnoredActor(Person);
+	Params.AddIgnoredActor(Person->GetCurrentWeapon());
+	return !GetWorld()->LineTraceTestByChannel(From, Chest, ECC_Visibility, Params) && !AFPSMissionSteam::BlocksSight(GetWorld(), From, Chest);
+}
+
+void AFPSMissionSearchlight::Call(const FVector& Where, bool bFight) const
+{
+	int32 Heard = 0;
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+	{
+		UFPSGuardBrainComponent* Brain = It->FindComponentByClass<UFPSGuardBrainComponent>();
+		if (Brain && !It->IsDead() && FVector::Dist(It->GetActorLocation(), Where) < CallRadius)
+		{
+			Brain->Alert(Where, bFight);
+			++Heard;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[Mission] %s caught somebody: %d guards %s"), *GetActorNameOrLabel(), Heard, bFight ? TEXT("know") : TEXT("look"));
+}
+
+void AFPSMissionSearchlight::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bOn)
+	{
+		return;
+	}
+	// On the shared clock, so the beam is in the same place for everyone and nothing has to be sent.
+	Head->SetRelativeRotation(FRotator(0.0f, Sweep * FMath::Sin(2.0f * PI * SharedTime(GetWorld()) / FMath::Max(1.0f, Period)), 0.0f));
+
+	LookTimer -= DeltaSeconds;
+	if (!HasAuthority() || LookTimer > 0.0f)
+	{
+		return;
+	}
+	constexpr float Interval = 0.1f;
+	LookTimer = Interval;
+	const AFPSCharacter* Seen = nullptr;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It && !Seen; ++It)
+	{
+		const AFPSCharacter* Player = It->IsValid() ? Cast<AFPSCharacter>((*It)->GetPawn()) : nullptr;
+		Seen = Player && !Player->IsDead() && Catches(Player) ? Player : nullptr;
+	}
+	Caught = FMath::Clamp(Caught + (Seen ? Interval : -Interval * 0.5f), 0.0f, Patience * 2.0f + 0.5f);
+	if (Seen && Called < 2 && Caught >= Patience * (Called + 1))
+	{
+		++Called;
+		Call(Seen->GetActorLocation(), Called == 2);
+	}
+	else if (Caught <= 0.0f)
+	{
+		Called = 0;
+	}
 }
 
 bool UFPSShipCameraModifier::ModifyCamera(float DeltaTime, FMinimalViewInfo& InOutPOV)

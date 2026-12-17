@@ -13,6 +13,7 @@
 class UAnimMontage;
 class UAnimSequenceBase;
 class AFPSCharacter;
+enum class EFPSBodyDamageZone : uint8;
 
 UENUM(BlueprintType)
 enum class EFPSOperatorAction : uint8
@@ -92,6 +93,19 @@ public:
 	float PlaySlide(EFPSSlideAnim Piece);
 	void StopSlide(float BlendOut);
 
+	/** The dash for this world direction, stretched to Seconds and held at its end until StopDive. */
+	void PlayDive(const FVector& WorldDirection, float Seconds);
+	void StopDive(float BlendOut);
+
+	/** The aim is knocked off for a moment: up by a hit in the head, to the side by one in an arm, down by one in a leg. */
+	void Flinch(EFPSBodyDamageZone Zone);
+
+	/** The left hand goes to this point in the world, as far as the arm allows, and back after Seconds. Call again to stay there. */
+	void ReachFor(const FVector& Point, float Seconds = 0.2f);
+
+	/** How far the whole body is tipped over (UFPSDiveComponent), in actor space. The aim is bent back by as much. */
+	FQuat BodyTilt = FQuat::Identity;
+
 	// --- Read by the generated weapon layer in ABP_FPSOperator (names must match FFPSWeaponLayerSettings) ---
 
 	/** Aim relative to the body, degrees: + is up. */
@@ -169,6 +183,19 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
 	TArray<TSoftObjectPtr<UAnimSequenceBase>> SlideAnims;
 
+	/** Whole-body leaps in four directions, for the dive. */
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DivesFront;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DivesBack;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DivesLeft;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> DivesRight;
+
 	/** The sample's own slot, below the weapon layer. */
 	UPROPERTY(EditDefaultsOnly, Category = "Operator Anims|Slots")
 	FName LocomotionSlot = TEXT("DefaultSlot");
@@ -192,7 +219,17 @@ private:
 
 	TWeakObjectPtr<AFPSCharacter> OwnerCharacter;
 	TWeakObjectPtr<const class AFPSWeaponBase> LastWeapon;
-	TWeakObjectPtr<UAnimMontage> SlideMontage;
+	/** The slide or the dive. The movement component moves the body, not the animation. The gun stays up. */
+	bool PlayMove(UAnimSequenceBase* Anim, float BlendIn, float BlendOut, float Rate, int32 Loops, bool bHoldEnd);
+
+	TWeakObjectPtr<UAnimMontage> MoveMontage;
+
+	FVector ReachPoint = FVector::ZeroVector;
+	float ReachUntil = -1.0f;
+	float ReachAlpha = 0.0f;
+
+	FRotator FlinchGoal = FRotator::ZeroRotator;
+	FRotator FlinchNow = FRotator::ZeroRotator;
 
 	/** World time until which a non-fire weapon action owns the left hand. */
 	float LeftHandBusyUntil = 0.0f;

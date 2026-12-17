@@ -331,6 +331,7 @@ private:
 	EOperatorWeaponFinish CurrentWeaponFinish = EOperatorWeaponFinish::FactoryBluedSteel;
 	int32 CurrentStanceIndex = 0; // 0 = Relaxed Tactical Idle (rifle on table), 1 = High-Ready ADS, 2 = Patrol Walk
 	int32 CurrentWeaponArchetypeIndex = 0; // 0 = NF-98, 1 = Spectre-45, 2 = VK-74, 3 = Falcon .50, 4 = Breacher-12
+	FVector MagazineSeat = FVector::ZeroVector;  // where the magazine sits in the gun, from the weapon data
 
 	void UpdateAimingPose(float DeltaTime);
 	void ApplyCamoColors();

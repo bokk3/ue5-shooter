@@ -4,7 +4,7 @@
 #include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
-#include "Mission/FPSMissionGameMode.h"
+#include "Mission/FPSMissionGameState.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "UI/FPSHUDWidget.h"
@@ -42,10 +42,10 @@ namespace MissionHudPaint
 void FFPSMissionHud::Tick(const UFPSHUDWidget& Hud, float DeltaSeconds)
 {
 	using namespace MissionHudPaint;
-	const AFPSMissionGameMode* Mode = Hud.GetWorld() ? Hud.GetWorld()->GetAuthGameMode<AFPSMissionGameMode>() : nullptr;
-	const FFPSMissionView* View = Mode ? &Mode->GetView() : nullptr;
-	bHidden = View && (View->bPlayerDead || View->bWon);
-	const bool bDanger = View && (View->bInFight || View->Detection > 0.02f);
+	const AFPSMissionGameState* State = AFPSMissionGameState::Get(&Hud);
+	const FFPSMissionView View = State ? State->GetView(Hud.GetOwningPlayer()) : FFPSMissionView();
+	bHidden = View.bPlayerDead || View.bWon;
+	const bool bDanger = View.bInFight || View.Detection > 0.02f;
 
 	const int32 Throwables = Hud.LethalCount * 100 + Hud.TacticalCount;
 	const FString Weapon = Hud.ActiveWeaponName.ToString();

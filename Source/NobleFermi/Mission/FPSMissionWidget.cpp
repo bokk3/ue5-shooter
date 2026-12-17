@@ -1,5 +1,5 @@
 #include "Mission/FPSMissionWidget.h"
-#include "Mission/FPSMissionGameMode.h"
+#include "Mission/FPSMissionGameState.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -57,12 +57,12 @@ public:
 		using namespace MissionHud;
 		const UFPSMissionWidget* Widget = Owner.Get();
 		const APlayerController* PC = Widget ? Widget->GetOwningPlayer() : nullptr;
-		const AFPSMissionGameMode* Mode = Widget && Widget->GetWorld() ? Widget->GetWorld()->GetAuthGameMode<AFPSMissionGameMode>() : nullptr;
-		if (!PC || !Mode)
+		const AFPSMissionGameState* State = AFPSMissionGameState::Get(Widget);
+		if (!PC || !State)
 		{
 			return LayerId;
 		}
-		const FFPSMissionView& View = Mode->GetView();
+		const FFPSMissionView View = State->GetView(PC);
 		const FVector2f Size = FVector2f(Geometry.GetLocalSize());
 		// Everything is laid out for a 720-pixel-high screen and scaled from there.
 		const float S = FMath::Max(0.6f, Size.Y / 720.0f);
@@ -126,6 +126,23 @@ public:
 				const float R = 7.0f * S;
 				Lines({ P + FVector2f(0, -R), P + FVector2f(R, 0), P + FVector2f(0, R), P + FVector2f(-R, 0), P + FVector2f(0, -R) }, WithAlpha(Amber, 0.95f), 2.0f * S, 2);
 				Text(FString::Printf(TEXT("%.0f m"), ToMarker.Size() / 100.0f), P.X, P.Y + 11.0f * S, Font("Bold", 10), WithAlpha(White, 0.85f), 0.5f, 2);
+				if (!View.MarkerText.IsEmpty())
+				{
+					Text(View.MarkerText, P.X, P.Y - 26.0f * S, Font("Bold", 10), WithAlpha(Amber, 0.95f), 0.5f, 2);
+				}
+			}
+			// The other targets of this zone, smaller, and only where you look.
+			for (const TPair<FVector, FString>& More : View.MoreMarkers)
+			{
+				const FVector ToMore = More.Key - PC->PlayerCameraManager->GetCameraLocation();
+				if (FVector::DotProduct(ToMore, PC->PlayerCameraManager->GetCameraRotation().Vector()) > 0.0f && UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, More.Key, Screen, true))
+				{
+					const FVector2f P((float)Screen.X, (float)Screen.Y);
+					const float R = 5.0f * S;
+					Lines({ P + FVector2f(0, -R), P + FVector2f(R, 0), P + FVector2f(0, R), P + FVector2f(-R, 0), P + FVector2f(0, -R) }, WithAlpha(White, 0.75f), 1.5f * S, 2);
+					Text(More.Value, P.X, P.Y - 22.0f * S, Font("Bold", 9), WithAlpha(White, 0.75f), 0.5f, 2);
+					Text(FString::Printf(TEXT("%.0f m"), ToMore.Size() / 100.0f), P.X, P.Y + 8.0f * S, Font("Bold", 9), WithAlpha(White, 0.6f), 0.5f, 2);
+				}
 			}
 		}
 

@@ -16,7 +16,9 @@ Fitting loop:
 import unreal
 
 FOLDER = "/Game/NobleFermi/Wearables"
-GEAR = "/Game/NobleFermi/Generated/03_OperatorGear"
+GEAR = "/Game/NobleFermi/Generated/03_OperatorGear"  # a category that starts with a slash is a folder of its own
+COAST = "/Game/NobleFermi/Generated/10_WildCoast/Gear"
+PORT = "/Game/NobleFermi/Generated/11_ContainerPort/Gear"
 S = unreal.FPSWearableSlot
 
 # name: (mesh category, mesh name, slot, bone, (forward, right, up), (yaw, pitch, roll), excludes, required slot)
@@ -31,11 +33,14 @@ ITEMS = {
     "Goggles":              ("Head", "Goggles",              S.EYES,  "head", (8, 0, 9), (0, 0, 0), [], None),
     "ShootingGlasses":      ("Head", "ShootingGlasses",      S.EYES,  "head", (5, 0, 9), (0, 0, 0), [], None),
     "GasMask":              ("Head", "GasMask",              S.FACE,  "head", (9, 0, 5), (0, 0, 0), [S.EYES], None),
+    "HeavyHelmet":          (PORT, "Gear_HeavyHelmet",       S.HEAD,  "head", (2, 0, 8), (0, 0, 0), [S.HEAD_TOP, S.EYES, S.FACE], None),
     # Torso
     "PlateCarrier":         ("Torso", "PlateCarrier",        S.TORSO, "spine_03", (2, 0, 13), (0, 0, 0), [], None),
     "ChestRig":             ("Torso", "ChestRig",            S.TORSO, "spine_03", (8, 0, 10), (0, 0, 0), [], None),
     "AssaultBackpack":      ("Torso", "AssaultBackpack",     S.BACK,  "spine_03", (-17, 0, 6), (0, 0, 0), [], None),
+    "ManpackRadio":         (COAST, "Gear_ManpackRadio",     S.BACK,  "spine_03", (-21, 0, 6), (180, 0, 0), [], None),
     "Radio":                ("Torso", "Radio",               S.BACK_RADIO, "spine_03", (-16, -10, 14), (0, 0, 0), [], None),
+    "HeavyVest":            (PORT, "Gear_HeavyVest",         S.TORSO, "spine_03", (3, 0, 10), (0, 0, 0), [], None),
     # Limbs: one definition per side, same mesh.
     "KneePad_L":            ("Limbs", "KneePad",  S.KNEE_L,  "calf_l", (8, 0, -2), (0, 0, 0), [], None),
     "KneePad_R":            ("Limbs", "KneePad",  S.KNEE_R,  "calf_r", (8, 0, -2), (0, 0, 0), [], None),
@@ -47,7 +52,8 @@ tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
 made, updated = 0, 0
 for name, (category, mesh_name, slot, bone, loc, rot, excludes, required) in ITEMS.items():
-    mesh_path = f"{GEAR}/{category}/{mesh_name}/StaticMeshes/SM_{mesh_name}"
+    folder = category if category.startswith("/") else f"{GEAR}/{category}"
+    mesh_path = f"{folder}/{mesh_name}/StaticMeshes/SM_{mesh_name}"
     mesh = unreal.load_asset(mesh_path)
     if not mesh:
         unreal.log_warning(f"[Wearables] {name}: no mesh at {mesh_path}, skipped")
@@ -76,3 +82,4 @@ for name, (category, mesh_name, slot, bone, loc, rot, excludes, required) in ITE
     eal.save_loaded_asset(da, only_if_is_dirty=False)
 
 unreal.log(f"[Wearables] WEARABLES_DONE: {made} created, {updated} updated in {FOLDER}")
+unreal.log("[Wearables] done")

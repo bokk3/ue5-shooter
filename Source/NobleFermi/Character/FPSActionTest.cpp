@@ -182,6 +182,9 @@ void AFPSActionTest::BuildActions()
 		{ TEXT("throw"), Spawn, { { 0.0f, [](AFPSCharacter& C) { C.StartCookingLethal(); } }, { 0.9f, [](AFPSCharacter& C) { C.ReleaseLethal(); } } },
 			nullptr, { 0.3f, 0.8f, 1.0f, 1.2f, 1.6f }, 2.2f },
 
+		// X without a blade in the loadout: the butt of the gun.
+		{ TEXT("butt"), Spawn, { { 0.2f, [this](AFPSCharacter&) { PressKey(EKeys::X); } } }, nullptr, { 0.25f, 0.4f, 0.55f, 0.75f, 1.0f }, 1.4f },
+
 		// Moves (A5 to A7, A12).
 		{ TEXT("dive"), At(OpenSpot), {
 			{ 0.0f, [this, Forward](AFPSCharacter&) { Hold(MoveAction, FInputActionValue(FVector2D(Forward))); } },

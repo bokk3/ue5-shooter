@@ -61,6 +61,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FPS Movement")
 	bool CanStartBallisticDive() const { return !bIsBallisticDiving && DiveCooldownRemaining <= 0.0f && CurrentStamina >= MinDiveStamina && IsMovingOnGround(); }
 
+	/** Hit in the leg: slower for a moment. Only for the current operator. */
+	void Stumble(float Seconds) { StumbleLeft = FMath::Max(StumbleLeft, Seconds); }
+
 	// Input Intents
 	UFUNCTION(BlueprintCallable, Category = "FPS Movement")
 	void SetWantsToSprint(bool bSprint);
@@ -181,6 +184,7 @@ private:
 
 	bool bWantsToSprint = false;
 	bool bIsSliding = false;
+	float StumbleLeft = 0.0f;
 	bool bIsBallisticDiving = false;
 	bool bHasLeftGroundDuringDive = false;
 	bool bIsDiveLandingSlide = false;

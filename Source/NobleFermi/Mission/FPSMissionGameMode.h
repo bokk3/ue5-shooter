@@ -8,46 +8,13 @@ class AFPSMissionAtmosphere;
 class AFPSMissionGuardSpawn;
 class AFPSMissionRoute;
 class AFPSMissionZone;
-class UFPSMissionWidget;
-class USpotLightComponent;
-
-/** What the mission HUD shows; rebuilt by the game mode every tick. */
-struct FFPSMissionView
-{
-	FString AreaName;
-	FString Objective;
-	FString Toast;
-	FString GoalPrompt;
-	FString UsePrompt;  // a door in reach
-	FString StayText;
-	FString Title;
-	FString Subtitle;
-	FVector Marker = FVector::ZeroVector;
-	bool bHasMarker = false;
-	bool bMarkerIsGoal = false;
-	float AreaAge = 100.0f;
-	float ObjectiveAge = 100.0f;
-	float ToastAge = 100.0f;
-	float MissionAge = 0.0f;
-	float Detection = 0.0f;
-	bool bInFight = false;
-	float GoalProgress = -1.0f;   // < 0: no goal in reach
-	float HoldRemaining = -1.0f;  // < 0: no countdown
-	bool bHoldPaused = false;
-	bool bPlayerDead = false;
-	bool bWon = false;
-	float WonAge = 0.0f;
-	int32 Kills = 0;
-	int32 Deaths = 0;
-	float ElapsedSeconds = 0.0f;
-};
+class AFPSMissionGameState;
 
 /**
- * Single-player mission on a hand-built level: zones in order (checkpoints, objectives, goals), guards that spawn on
- * mission events, and a win screen. The level supplies AFPSMissionZone, AFPSMissionGuardSpawn, AFPSMissionAtmosphere and
+ * The rules of a mission on a hand-built level: zones in order (checkpoints, objectives, goals), guards that spawn on
+ * mission events, and winning. One player or more. What everyone has to know goes into AFPSMissionGameState; keys, the light
+ * and healing are in UFPSMissionPlayerComponent. The level supplies AFPSMissionZone, AFPSMissionGuardSpawn, AFPSMissionAtmosphere and
  * PlayerStarts tagged Checkpoint<Index>. Operator, weapons and HUD come from the multiplayer game mode.
- *
- * Keys on top of the operator's own: E interact, F flashlight, N night vision.
  *
  * Tests: -NFMissionTour photographs every CameraActor in the level (in label order) and exits; -NFMissionPlay walks the AFPSMissionRoute, fights the
  * guards and finishes the mission by itself, logging [MissionPlay] lines, then exits. -NFMissionZone=N starts at zone N.
@@ -62,9 +29,6 @@ public:
 
 	virtual void BeginPlay() override;
 
-	/** Integrated graphics only: switches off what costs a laptop its frame rate. The settings menu can put each back. */
-	void ApplyLaptopBaseline();
-
 	virtual void Tick(float DeltaSeconds) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
@@ -73,22 +37,26 @@ public:
 	virtual void HandleBotKilled(AFPSCharacter* DeadBot, AActor* KillerActor) override;
 	virtual void SpawnInitialTacticalBots() override {}
 
-	const FFPSMissionView& GetView() const { return View; }
-
 	/** Wakes guards, level pieces (tags Remove: and Show:) and set pieces that wait for this event. */
 	void RaiseEvent(FName Event);
 
 private:
 	void EnterZone(int32 NewZone);
+
+	/** Goes on from the checkpoint in the save game. False when there is none for this mission. */
+	bool ContinueFromSave();
+	void SaveCheckpoint(const AFPSMissionZone& Zone) const;
 	void SpawnGuard(const AFPSMissionGuardSpawn* Spawn);
-	void UpdatePlayer(float DeltaSeconds);
+	void UpdatePlayers(float DeltaSeconds);
 	void UpdateGoal(float DeltaSeconds);
 	void UpdateGuards(float DeltaSeconds);
-	void ShowToast(const FString& Text);
-	void SetObjective(const FString& Text);
 	void Win();
 	AFPSMissionZone* FindZone(int32 Index) const;
-	AFPSCharacter* GetPlayer() const;
+	AFPSMissionGameState* GetFacts() const;
+	TArray<AFPSCharacter*> GetLivingPlayers() const;
+
+	/** The one player of the automatic tests. Rules ask GetLivingPlayers. */
+	AFPSCharacter* GetTestPlayer() const;
 
 	void TickTour(float DeltaSeconds);
 	void TickAutoPlay(float DeltaSeconds);
@@ -108,12 +76,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AFPSMissionRoute> Route;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UFPSMissionWidget> Widget;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USpotLightComponent> Flashlight;
-
 	struct FPendingSpawn
 	{
 		TWeakObjectPtr<const AFPSMissionGuardSpawn> Spawn;
@@ -126,16 +88,15 @@ private:
 		TWeakObjectPtr<AFPSCharacter> Body;
 		float Age = 0.0f;
 		bool bLooted = false;
+		bool bSniper = false;
 	};
 	TArray<FCorpse> Corpses;
 
-	FFPSMissionView View;
 	int32 CurrentZone = -1;
 	bool bGoalDone = false;
 	float GoalTimer = 0.0f;
-	float HealDelay = 0.0f;
-	float LastHealth = 100.0f;
-	bool bFlashlightOn = false;
+	TSet<TWeakObjectPtr<AActor>> AnnouncedTargets;
+	int32 FoundBefore = -1;  // of a zone with targets: each one that is done is a checkpoint
 	float SpawnCooldown = 0.0f;
 
 	// Tour and automatic playthrough

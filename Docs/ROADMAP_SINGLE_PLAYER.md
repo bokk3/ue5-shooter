@@ -53,7 +53,9 @@ Checked in the code, the logs and the pictures on 14 December 2026.
 | Area | State |
 |---|---|
 | Mission one, Maré Escura | Playable from start to end: 7 legs, 23 guards down, checkpoints, night vision, boat out |
-| Mission two, Carga Negra | Designed. 60 models planned, 3 generated on the server. Doors, rooms, steam, water, ship motion, storm and their test ship are built |
+| Mission two, Carga Negra | Built: `L_Mission_CargaNegra`, ten legs, 35 guards, 57 of 60 models. The bot finishes it; the owner has not played it yet |
+| Mission three, Baía Brava | First version: `L_Mission_BaiaBrava`, seven legs, 24 guards, 13 new models. The bot finishes it; the owner has not played it yet |
+| Mission four, Ferro Velho | First version: `L_Mission_FerroVelho`, five legs, 29 guard spawns, stand-ins for its 13 own models. The bot finishes it; the owner has not played it yet |
 | Movement | Motion matching from Epic's Game Animation Sample |
 | Weapon handling | 11 weapons with Lyra animations for holding, aiming, firing, reloading and throwing |
 | Guards | Patrol, search and fight; see in a cone, hear shots and footsteps, warn each other, open doors |
@@ -116,7 +118,9 @@ network check passes.
 
 ### Phase 3: Carga Negra, the quality bar (L)
 
-- [ ] Wave 1 models, then the level, following [MISSION_2_ASSETS.md](MISSION_2_ASSETS.md).
+- [x] The models (57 of 60) and the level, following [MISSION_2_ASSETS.md](MISSION_2_ASSETS.md): `L_Mission_CargaNegra`, ten legs, 35
+  guards, the sweeping searchlight and the rusher. The bot finished it on 16 December 2026 (224 seconds, 33 guards down). The owner
+  has not played it yet. Three things to find lie in the ship. Still missing: radio lines, the crew's own caps and hard hats.
 - [ ] The steel building kit, decals and baked shading ([section 5](#5-look-and-sound)).
 - [ ] Guards that use cover, plus the rusher ([section 6](#6-mission-systems-and-enemies)).
 - [ ] Mission one gets the same treatment: takedowns in the jungle, the new HUD, a fairer last fight (5 of the 8 deaths in the
@@ -128,6 +132,15 @@ network check passes.
 
 Baía Brava, Ferro Velho, Rocha Velha. Each brings its own new goals and enemy. Build them one after the other, so each one
 learns from the last.
+
+- [x] **Baía Brava, first version** (17 December 2026): the beach as terrain, searchers with lamps in the fog, a radio man who calls
+  hunters if you let him, parts to collect, a pistol only until you take a rifle, a tide that rises and pushes, a hold-out on the
+  coast road and the sunrise. The bot finished it (206 seconds, 24 guards down, 1 death). Still missing: radio lines, the core's pulse, gulls, the drive itself (the mission ends at the wheel).
+- [x] **Ferro Velho, first version** (17 December 2026): a container maze under two working cranes, three targets in any order (charge on the
+  tanks, a dropped container that becomes a bridge, a server you have to stay with), a blast, a sniper with a laser and an armoured heavy at
+  the gate. The bot finished it (230 seconds, 27 guards down, 3 deaths). Still missing: its 13 models (asked for, the Asset Studio's generator was
+  offline), radio lines, and a look at the sniper's laser by a person.
+- [ ] **Rocha Velha**
 
 **Done when** missions 1 to 5 play in a row and the clocks of a first-time player add up to 35 minutes or more. Release **0.6.0**.
 
@@ -157,19 +170,19 @@ in the hands is an old scripted model while the good Trellis guns sit unused in 
 | | Action | Today | What to do | Size |
 |---|---|---|---|---|
 | **A1** | **Camera. Done** | `UFPSOperatorCameraComponent`: its own framing for standing, sprinting, crouching and aiming, closer in narrow rooms, out of walls, and it stays above the body after death | Only on long stairs the operator can leave the picture, see A15 | S |
-| **A2** | **Guns** | The weapon data uses `SM_W0x_*` scripted models. Seven Trellis guns, five magazines and the optics are imported and unused | Put the Trellis guns on `DA_W01` to `DA_W07`. Cut the built-in magazine out, add sockets for magazine, muzzle, optic and left hand. This is B3 of the [old roadmap](ROADMAP_0.5.md) | L |
-| **A3** | **Reload. Written and compiled, not tested** | `UFPSMagazineComponent`: the left hand takes the magazine out and drops it as a real object, fetches a new one and clicks it in when the hand is there. An empty gun drops it by itself and the bolt goes home at the end. Not for the shotgun and the revolver, those still do it the old way | `test_actions.ps1 -Only reload`, then tune the moments with `-NFMag=`. Look at all guns: the Trellis guns of A2 need a separate magazine first. Still to do: a pouch on the rig that empties | M |
-| **A4** | **Firing. Written and compiled, not tested** | One recoil spring now moves the gun in the hand, the arms and shoulders, and the camera. Other players' and guards' guns kick too. Cases fly out, bounce with a clink and stay lying there (`UFPSShotEffects::EjectCase`, off with `nf.ShellCases 0`) | Run `create_shot_effects.py` once for the brass material `M_FX_Case`; until then the cases have a plain colour. Then `test_actions.ps1 -Only fire`, and check per gun that the case leaves from the port (`EjectionPortOffset`): the Trellis guns of A2 need their own | M |
-| **A5** | **Dive** | No pose at all: the operator stays upright through the air. It also ignores which way you press | Take-off, flight in four directions, landing and getting up, made in Blender on the UEFN skeleton. Direction from the last movement input | M |
+| **A2** | **Guns. Six of seven in, not tested in the game** | The Trellis guns are on the weapon data, all but the Apex-9. Their built-in magazine is cut out (`fit_guns.py`), and each gun has its own points and sockets for both hands, muzzle, magazine, optic and cases (`gun_specs.py`). Pictures of every gun in the hands: `.\Scripts\Trellis\capture_guns.ps1` | `test_actions.ps1 -Only fire+reload` with each gun. The owner keeps the Apex-9 a pistol (16 December 2026): it has its old model until there is a new pistol model, because the one we have is a submachine gun. The menu shows the same guns as the game (compiled, not looked at). The Spectre-45 has its own magazine now. The optics are not fitted, and the paint finishes do not work on the new guns in the game. More in B3 of the [old roadmap](ROADMAP_0.5.md) | L |
+| **A3** | **Reload. Written and compiled, not tested** | `UFPSMagazineComponent`: the left hand takes the magazine out and drops it as a real object, fetches a new one and clicks it in when the hand is there. An empty gun drops it by itself and the bolt goes home at the end. Not for the revolver | `test_actions.ps1 -Only reload`, then tune the moments with `-NFMag=`. Look at all guns. Still to do: a pouch on the rig that empties | M |
+| **A4** | **Firing. Written and compiled, not tested** | One recoil spring now moves the gun in the hand, the arms and shoulders, and the camera. Other players' and guards' guns kick too. Cases fly out, bounce with a clink and stay lying there (`UFPSShotEffects::EjectCase`, off with `nf.ShellCases 0`) | `test_actions.ps1 -Only fire`, and check per gun that the case leaves from the port (`EjectionPortOffset`) | M |
+| **A5** | **Dive. Compiled, not tested** | `UFPSDiveComponent`: `Alt` dives the way you press. The whole body tips over head first, the gun stays on the target, then flat on the ground and up again. Uses Lyra's dashes, so nothing had to be posed in Blender | `test_actions.ps1 -Only dive`. First thing to look at: does the sample's animation blueprint let the body tip over, or pull it upright | M |
 | **A6** | **Slide. Written and compiled, not tested** | `UFPSSlideComponent`: crouch while sprinting slides about five metres, further downhill, with the gun up. Ends crouched, or running when sprint is still held. Crouch again stands up. Guards nearby hear it | `test_actions.ps1 -Only slide`, then tune the speed (`OperatorSlide...` in `UFPSCharacterMovementComponent`) | S |
 | **A7** | **Shoulder swap. Written and compiled, not tested** | `V` or the thumb button, in `UFPSOperatorCameraComponent`. Goes to the other shoulder by itself while a wall blocks yours, never while aiming | `test_actions.ps1 -Only shoulder+wall+room` | S |
 | **A8** | **Death. Written and compiled, not tested** | `UFPSDeathComponent`: the Lyra death for the side of the shot, then a ragdoll with the speed of the run and the push of the bullet. A blast or a fall goes limp at once. The gun falls and stays for a minute, or until a guard's body is cleared | `test_actions.ps1 -Only death`, and look at guards in mission one | S |
 | **A9** | **HUD in missions. Written and compiled, not tested** | `FFPSMissionHud` instead of the PvP HUD: health, ammo, crosshair, hit marker and where damage comes from. Health and ammo fade after five quiet seconds. Bigger text in `UFPSMissionWidget`, and an arrow when the objective is behind you | A look at the pictures of mission one | M |
-| **A10** | **Melee and takedown** | **Partly done.** `X` swings the knife or machete from the loadout (`UFPSMeleeComponent`) and goes back to the gun. From behind it kills in one hit | A takedown from behind with motion warping so both bodies line up, and a rifle-butt hit for who carries no blade | M |
-| **A11** | **Using things** | Holding E fills a bar. The operator stands still | One hand reaches for the wheel, switch or door. The same reach works for every goal, with the hand placed on the goal point | M |
-| **A12** | **Climbing over cover** | The sample vaults over its own block type (`LevelBlock_Traversable`). Only `L_Range` has those, the missions have none | A `ledge()` helper in `level_kit.py` that puts an invisible block on every chest-high prop | S |
-| **A13** | **Getting hit** | Light and medium reactions from four sides exist. They look the same wherever the bullet lands | A stumble for the legs, a hard one for the head with the helmet flying off, and the guard's aim breaks | S |
-| **A14** | **Steps and cloth** | Five surfaces, two or three sounds each, played by distance walked and not by the foot | Play them when the foot lands, more variation, plus the rattle of gear. The sample's foley sounds are already in the project | S |
+| **A10** | **Melee and takedown. Compiled, not tested** | `X` swings the blade, or hits with the butt of the gun without one (`UFPSMeleeComponent`). Behind a guard who does not know you are there it is a takedown: the guard is held, the operator steps in behind, one silent hit | `test_actions.ps1 -Only butt`, and a takedown in mission one. The victim has no struggle animation of its own yet | M |
+| **A11** | **Using things. Compiled, not tested** | The left hand reaches for the goal while you hold E, and for a door when you open it (`UFPSOperatorAnimInstance::ReachFor`). It points at what is further away than an arm | A look in mission one. Other players see it too (section 7), not tried yet | M |
+| **A12** | **Climbing over cover. Written, maps not rebuilt** | `ledge()` and `climb_over()` in `level_kit.py` put the sample's block, invisible, around every standing prop between 55 and 150 cm high. `prop()` does it by itself, mission one too | Run `create_mission_map.py` again, play it with the bot (guards steer around the same props), and climb over a few | S |
+| **A13** | **Getting hit. Compiled, not tested** | A hit in the head throws the aim up and knocks the helmet off, one in the arm throws it aside, one in the leg bows the body and halves the speed for a moment. A guard hit there cannot shoot for half a second to a second, then not again for a while | A fight in mission one: not too easy now? Tune in `UFPSGuardBrainComponent::HandleDamage` | S |
+| **A14** | **Steps and cloth. Steps compiled, not tested** | `UFPSFootstepComponent`: a step sounds when the foot comes to a stop, at any pace and on stairs. By distance for who is out of view. Also a thud after a fall, and more variation in loudness and pitch | `test_actions.ps1` with sound. Still to do: the rattle of gear, for which there is no sound in the project | S |
 | **A15** | **Body on stairs** | At a run on a long staircase the body hangs up to 75 cm above the steps going down, and sinks as far into them going up. The sample's Foot Placement lets the hips catch up too slowly | Tell it how fast the operator climbs (`BaseTranslationDelta`). `test_actions.ps1 -Only stairs+climb` measures it | S |
 
 **The picture test.** `-NFActionTest` already takes pictures of firing and reloading on `L_Range`. Extend it to every row above:
@@ -229,7 +242,7 @@ or into `level_kit.py`.
 | | Item | Notes |
 |---|---|---|
 | **C1** | **Mission list as data. Done** | The table in `Mission/FPSMissionList.cpp` has the text of all eight missions. A mission can be started as soon as its level `L_Mission_<Id>` exists. Still to add when needed: start gear and what it unlocks |
-| **C2** | **Save game. Partly done** | `UFPSCampaignSave` keeps the loadout, the last mission, and per finished mission the best time and fewest deaths. Still to add: the checkpoint inside a mission, and difficulty |
+| **C2** | **Save game. Partly done** | `UFPSCampaignSave` keeps the loadout, the last mission, and per finished mission the best time and fewest deaths. Each checkpoint is saved with the time, the deaths and everything that had happened; the menu then shows CONTINUE and START OVER (compiled, not tested). Still to add: difficulty |
 | **C3** | **Menu. Done** | SINGLE PLAYER is the first row: eight missions with picture, story, best time and deaths (`SFPSCampaignPanel`). LOADOUT picks what you carry: two large guns, a pistol, a blade, one frag, one flashbang (`SFPSLoadoutPanel`) |
 | **C4** | **Difficulty** | Three levels that change how fast guards notice you, how well they aim, how many shoot at once and how much ammo you find. Not how many bullets they take |
 | **C5** | **Briefing** | Twenty to thirty seconds: the level's own tour cameras, a few lines of text, skip with a key. No Sequencer needed |
@@ -243,8 +256,8 @@ or into `level_kit.py`.
 |---|---|---|
 | Reach, hold E, hold out | 1 | Exist |
 | Find a number of things | 3 | In any order, with a counter |
-| Several goals in any order | 4 | The next leg opens when all are done |
-| Place a charge, get clear, blow it up | 4 | The `C4Charge` model exists |
+| Several goals in any order | 4 | Built: `target()` in `level_kit.py`. The next leg opens when all are done |
+| Place a charge, get clear, blow it up | 4 | Built: `target()` and `blast()` |
 | Bring someone along | 5 | The companion follows, ducks, and waits when told. Cannot be left behind or die from one mistake |
 | Stop it in time | 6 | Something moves along a path. Missing it ends in a checkpoint, not a fail screen |
 | Switch between two versions of a room | 7 | Uses the `Show:` and `Remove:` tags and the room moods that exist |
@@ -260,8 +273,8 @@ Guards do not need to be cleverer in general. They need to be different from eac
 | Rusher with a shotgun | 2 | Turn around: comes from the side while others keep you down |
 | Searcher with a flashlight | 3 | Stay out of the beam. Already looking for you when the mission starts |
 | Radio man | 3 | Choose: he calls for help unless you get him first |
-| Sniper | 4 | Leave the open: a visible beam and a glint before he fires |
-| Heavy | 4 | Aim: slow, armoured, his helmet has to come off first |
+| Sniper | 4 | Built. Leave the open: a visible beam and a glint before he fires |
+| Heavy | 4 | Built. Aim: slow, armoured, his helmet has to come off first |
 | Helicopter | 5 | Hide from its light. Cannot be shot down; in mission 8 it can |
 | Grenadier | 6 | Leave your cover |
 | Echo soldier | 7 | Work out which one is real: he sends out his own decoy |
@@ -293,15 +306,18 @@ server with one player.
 8. **Stay on plain Unreal 5.8.** The engine is an installed build: no engine changes. No new dependency on experimental plugins
    at runtime. An editor-only helper is fine.
 
-**What has to move** (phase 2). Today these sit in the wrong place:
+**What had to move** (phase 2). All of it is **compiled on 16 December 2026, but not played yet, and never tried with two players**:
 
-| Now | Should be |
+| What | Where it is now |
 |---|---|
-| `FFPSMissionView` in `AFPSMissionGameMode` | `AFPSMissionGameState`, replicated |
-| `E`, `F`, `N`, `Enter`, `Backspace` read in `AFPSMissionGameMode` | Character or controller. `F` becomes a replicated light on the character; `N` stays local |
-| `GetPlayerPawn(this, 0)` in the game mode and the guard brain | A loop over the players |
-| Set pieces (`FPSMissionSetPieces.h`: "nothing here is replicated") | `bReplicates`, with the event and its start time, and an `OnRep` that starts the same motion |
-| `AFPSMissionAtmosphere` | Stays local; reads the events from the game state |
+| The facts of a mission | `AFPSMissionGameState`, replicated: the leg, the goal's clock, the alarm, kills, deaths, the win, and every event with its time. Each PC makes its own `FFPSMissionView` from that for the HUD |
+| `E`, `F`, `N`, `Enter`, `Backspace`, and healing | `UFPSMissionPlayerComponent` on each player's operator. The server decides about goals and doors. The light replicates, night vision stays local |
+| Player 0 in the rules and the guards | Every player counts: the first to arrive starts a leg, anyone can work on a goal, a guard goes for the nearest one in sight or whoever hits it. Only the automatic tests still use player 0 |
+| Set pieces | Each PC runs its own, started by the event from the game state. Who joins later gets the age of the event, so the water stands at the right height. Doors do replicate: people open them at any moment |
+| `AFPSMissionAtmosphere` | Local; hears the events and the alarm from the game state |
+
+Still to do for multiplayer: the kill feed and the guards' own look on a second PC, a checkpoint that brings everybody along (now
+only the dead start there), and the network check below.
 
 **The network check.** Extend `UFPSNetTestSubsystem` with a mission mode: a host starts a mission, a second copy joins, the host's
 bot plays two legs, and both logs print objective, door states and water height. They must match. It is slow on this laptop
@@ -446,8 +462,12 @@ In this order, once `feat/campaign` exists. Each fits in one session.
 4. **Death (A8), slide (A6), shoulder swap (A7). Written and compiled**, not tested. Tasks 3 and 4 need a build of the game target,
    the action test and one mission by the bot before they count as done.
 5. **Mission state to the server (section 7).** `AFPSMissionGameState`, the keys, and no more player 0.
-6. **Mission list, save and menu (C1 to C3). Done**, except saving the checkpoint inside a mission.
-7. **One real gun from start to end (A2, A3, A4)** with the NF-98, as the example for the other six. A3 and A4 are written and
-   compiled, not tested; A2 needs Blender and Unreal.
-8. **The dive (A5)**, posed with Blender MCP.
-9. **Finish wave 1** as soon as the Asset Studio is back, and build Carga Negra.
+   **Compiled, not tested.** It touches every part of a mission, so play mission one from start to end first.
+6. **Mission list, save and menu (C1 to C3). Done.** Saving the checkpoint inside a mission is compiled, not tested.
+7. **One real gun from start to end (A2, A3, A4)** with the NF-98, as the example for the other six. The NF-98 and five others are in
+   the hands now (A2), and A3 and A4 are written. What is left is testing them in the game.
+8. **The dive (A5). Compiled**, editor and game target, like the rest of phase 1 (A10 to A14). Next for phase 1: the action test,
+   and mission one by the bot. Expect things to tune. Then the stairs (A15).
+9. **Carga Negra. Built**, and playable from the menu. The owner still has to play it.
+10. **Baía Brava. First version built**, the same.
+11. **Ferro Velho. First version built**, the same, with stand-ins for its models. Next: those models, then Rocha Velha.

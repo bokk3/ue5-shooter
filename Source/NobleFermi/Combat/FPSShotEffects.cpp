@@ -485,6 +485,30 @@ void UFPSShotEffects::Explosion(const FVector& Where)
 	}
 }
 
+void UFPSShotEffects::Crash(const FVector& Where, float Radius)
+{
+	if (!EnsureComponents())
+	{
+		return;
+	}
+	for (int32 Index = 0; Index < 30; ++Index)
+	{
+		const FVector Out = FRotator(0.0f, Index * 12.0f + FMath::FRandRange(-5.0f, 5.0f), 0.0f).Vector();
+		AddPuff(Where + Out * Radius * FMath::FRandRange(0.5f, 1.0f) + FVector(0.0f, 0.0f, 25.0f), Out * FMath::FRandRange(250.0f, 900.0f),
+			FVector3f(0.26f, 0.24f, 0.21f) * FMath::FRandRange(0.7f, 1.1f), FMath::FRandRange(1.6f, 3.6f), FMath::FRandRange(90.0f, 200.0f), 30.0f);
+	}
+	for (int32 Index = 0; Index < 34; ++Index)
+	{
+		AddSpark(Where + FMath::VRand() * FVector(Radius, Radius, 20.0f), FMath::VRandCone(FVector::UpVector, 1.5f) * FMath::FRandRange(300.0f, 1300.0f),
+			FMath::FRandRange(0.25f, 0.8f), FMath::FRandRange(0.8f, 1.8f));
+	}
+	ShakeFrom(Where, 0.9f, 4000.0f);
+	if (ExplosionSound)
+	{
+		UFPSAudioSubsystem::PlaySpatialSoundWithFalloff(this, ExplosionSound, Where, 0.9f, 900.0f, 14000.0f, 0.62f, EFPSAudioChannel::SFX);
+	}
+}
+
 void UFPSShotEffects::FlashBang(const FVector& Where)
 {
 	if (!EnsureComponents())

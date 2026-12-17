@@ -14,6 +14,12 @@ struct NOBLEFERMI_API FFPSMissionInfo
 	const TCHAR* Brief;
 	const TCHAR* Length;
 
+	/** Not none: you start with this gun and nothing else, whatever you chose in the menu. */
+	const TCHAR* OnlyGun = nullptr;
+
+	/** The large gun you take from the first man you search, in a mission with OnlyGun. */
+	const TCHAR* FirstFind = nullptr;
+
 	int32 GetAct() const { return Number <= 2 ? 1 : Number <= 5 ? 2 : 3; }
 	const TCHAR* GetActName() const;
 	FString GetMap() const { return FString(TEXT("/Game/NobleFermi/Maps/L_Mission_")) + Id; }

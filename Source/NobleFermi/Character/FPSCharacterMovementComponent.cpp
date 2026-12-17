@@ -55,6 +55,8 @@ void UFPSCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 		DiveCooldownRemaining = FMath::Max(0.0f, DiveCooldownRemaining - DeltaSeconds);
 	}
 
+	StumbleLeft = FMath::Max(0.0f, StumbleLeft - DeltaSeconds);
+
 	if (bIsBallisticDiving)
 	{
 		DiveAirborneTime += DeltaSeconds;
@@ -177,7 +179,7 @@ void UFPSCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 
 float UFPSCharacterMovementComponent::GetMaxSpeed() const
 {
-	return GetDrySpeed() * (UpdatedComponent ? AFPSMissionWater::WadeSpeed(GetWorld(), GetActorFeetLocation()) : 1.0f);
+	return GetDrySpeed() * (StumbleLeft > 0.0f && IsOperator() && !bIsBallisticDiving && !bIsSliding ? 0.5f : 1.0f) * (UpdatedComponent ? AFPSMissionWater::WadeSpeed(GetWorld(), GetActorFeetLocation()) : 1.0f);
 }
 
 bool UFPSCharacterMovementComponent::IsOperator() const

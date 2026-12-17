@@ -1,6 +1,9 @@
 #include "Mission/FPSGuardBrainComponent.h"
+#include "BodyMechanics/FPSHumanBones.h"
 #include "Mission/FPSMissionActors.h"
+#include "Mission/FPSMissionPlayerComponent.h"
 #include "Mission/FPSMissionSetPieces.h"
+#include "Mission/FPSSniperLaserComponent.h"
 #include "Character/FPSCharacter.h"
 #include "Combat/FPSHealthComponent.h"
 #include "Weapons/FPSWeaponBase.h"
@@ -11,7 +14,6 @@
 #include "Kismet/GameplayStatics.h"
 
 int32 UFPSGuardBrainComponent::NumShooting = 0;
-bool UFPSGuardBrainComponent::bPlayerLightOn = false;
 
 namespace
 {
@@ -26,6 +28,16 @@ namespace
 	constexpr float PatrolSpeed = 0.36f;
 	constexpr float SearchSpeed = 0.5f;
 	constexpr float FightSpeed = 0.85f;
+	constexpr float RushSpeed = 1.15f;
+	constexpr float RushFire = 750.0f;         // a rusher holds his fire until he is this close
+	constexpr float LampConeCos = 0.94f;       // about 20 degrees to each side: in his light
+	constexpr float BesideLamp = 0.4f;         // how far he sees next to it
+	constexpr float CallSeconds = 5.5f;
+	constexpr float HeavySpeed = 0.42f;
+	constexpr float SniperAims = 1.9f;         // his light follows you this long
+	constexpr float SniperHolds = 0.55f;       // then it stands still: step aside
+	constexpr float SniperRests = 1.7f;
+	constexpr float SniperReach = 20000.0f;
 }
 
 UFPSGuardBrainComponent::UFPSGuardBrainComponent()
@@ -44,6 +56,11 @@ void UFPSGuardBrainComponent::Setup(const AFPSMissionGuardSpawn* Spawn)
 		SightRange = Spawn->SightRange;
 		LeashRadius = Spawn->LeashRadius;
 		bAssault = Spawn->bAssault;
+		bRusher = Spawn->bRusher;
+		bLamp = Spawn->bLamp;
+		CallEvent = Spawn->CallEvent;
+		bSniper = Spawn->bSniper;
+		bHeavy = Spawn->bHeavy;
 	}
 	SenseTimer = FMath::FRandRange(0.0f, SenseInterval);
 	WaitTimer = FMath::FRandRange(0.0f, 2.0f);
@@ -89,8 +106,49 @@ AFPSCharacter* UFPSGuardBrainComponent::GetGuard() const
 
 AFPSCharacter* UFPSGuardBrainComponent::FindPlayer() const
 {
-	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	AFPSCharacter* Player = Target.Get();
 	return Player && !Player->IsDead() ? Player : nullptr;
+}
+
+void UFPSGuardBrainComponent::PickTarget(const AFPSCharacter* Guard, float DeltaTime)
+{
+	TargetTimer -= DeltaTime;
+	if (TargetTimer > 0.0f && FindPlayer())
+	{
+		return;
+	}
+	TargetTimer = 0.5f;
+
+	TArray<AFPSCharacter*, TInlineAllocator<4>> Players;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		AFPSCharacter* Player = It->IsValid() ? Cast<AFPSCharacter>((*It)->GetPawn()) : nullptr;
+		if (Player && !Player->IsDead())
+		{
+			Players.Add(Player);
+		}
+	}
+	// The nearest one in sight, and not a different one every half second.
+	AFPSCharacter* Best = nullptr;
+	float BestScore = 0.0f;
+	for (AFPSCharacter* Player : Players)
+	{
+		float Score = FVector::Dist(Guard->GetActorLocation(), Player->GetActorLocation()) * (Player == Target.Get() ? 0.7f : 1.0f);
+		if (Players.Num() > 1 && !CanSee(Guard, Player))
+		{
+			Score += 10000.0f;
+		}
+		if (!Best || Score < BestScore)
+		{
+			Best = Player;
+			BestScore = Score;
+		}
+	}
+	if (Best != Target.Get())
+	{
+		Target = Best;
+		TimeSeen = 0.0f;  // a new target: aim from the start
+	}
 }
 
 void UFPSGuardBrainComponent::HandlePing(const FFPSRadarPing& Ping)
@@ -114,6 +172,11 @@ void UFPSGuardBrainComponent::HandlePing(const FFPSRadarPing& Ping)
 
 void UFPSGuardBrainComponent::HandleDamage(float Damage, AActor* Attacker, const FHitResult& HitResult, bool bIsHeadshot, bool bShieldBroken)
 {
+	if (AFPSCharacter* Shooter = Cast<AFPSCharacter>(Attacker); Shooter && !Shooter->IsTacticalBot())
+	{
+		Target = Shooter;  // whoever hits you has your attention
+		TargetTimer = 2.0f;
+	}
 	if (State != EFPSGuardState::Combat)
 	{
 		if (Attacker)
@@ -123,6 +186,42 @@ void UFPSGuardBrainComponent::HandleDamage(float Damage, AActor* Attacker, const
 		}
 		EnterCombat(true);
 	}
+	if (bHeavy && !bIsHeadshot)
+	{
+		return;  // he does not even notice
+	}
+	switch (FFPSHumanSkeleton::GetDamageZoneForBone(HitResult.BoneName))
+	{
+	case EFPSBodyDamageZone::Head:
+	case EFPSBodyDamageZone::Neck:
+		Stagger(1.0f, false);
+		break;
+	case EFPSBodyDamageZone::Thighs:
+	case EFPSBodyDamageZone::Calves:
+	case EFPSBodyDamageZone::Feet:
+		Stagger(0.75f, false);
+		break;
+	case EFPSBodyDamageZone::UpperArms:
+	case EFPSBodyDamageZone::LowerArms:
+	case EFPSBodyDamageZone::Hands:
+		Stagger(0.5f, false);
+		break;
+	default:
+		break;
+	}
+}
+
+void UFPSGuardBrainComponent::Stagger(float Seconds, bool bAlways)
+{
+	AFPSCharacter* Guard = GetGuard();
+	if (!Guard || Guard->IsDead() || (!bAlways && SteadyLeft > 0.0f))
+	{
+		return;
+	}
+	CallTimer = 0.0f;  // a radio man has to start again
+	StaggerLeft = FMath::Max(StaggerLeft, Seconds);
+	SteadyLeft = StaggerLeft + 1.5f;
+	StopShooting(Guard);
 }
 
 void UFPSGuardBrainComponent::Alert(const FVector& Where, bool bFight)
@@ -156,10 +255,12 @@ void UFPSGuardBrainComponent::ResetToPost()
 		return;
 	}
 	StopShooting(Guard);
+	SniperTimer = 0.0f;
 	State = EFPSGuardState::Patrol;
 	Detection = 0.0f;
 	bSeesPlayer = false;
 	TimeUnseen = 100.0f;
+	CallTimer = 0.0f;
 	PatrolIndex = 0;
 	Guard->TeleportTo(Post, PostFacing, false, true);
 	Guard->SetBotAimRotation(PostFacing);
@@ -233,10 +334,12 @@ void UFPSGuardBrainComponent::UpdateSenses(AFPSCharacter* Guard, AFPSCharacter* 
 			const bool bFighting = State == EFPSGuardState::Combat;
 			const FVector ToPlayer = Player->GetActorLocation() - Guard->GetActorLocation();
 			const float Distance = ToPlayer.Size();
+			const UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>();
+			const FVector Facing = FRotator(0.0f, Guard->GetBotAimRotation().Yaw, 0.0f).Vector();
+			const bool bBesideLamp = bLamp && FVector::DotProduct(ToPlayer.GetSafeNormal2D(), Facing) < LampConeCos;
 			const float Range = bFighting
 				? FMath::Max(SightRange * 1.6f, 3500.0f)
-				: SightRange * (Player->IsCrouched() ? 0.5f : 1.0f) * (bPlayerLightOn ? 1.5f : 1.0f);
-			const FVector Facing = FRotator(0.0f, Guard->GetBotAimRotation().Yaw, 0.0f).Vector();
+				: SightRange * (Player->IsCrouched() ? 0.5f : 1.0f) * (Own && Own->IsLightOn() ? 1.5f : 1.0f) * (bBesideLamp ? BesideLamp : 1.0f);
 			const bool bInCone = bFighting || Distance < 170.0f || FVector::DotProduct(ToPlayer.GetSafeNormal2D(), Facing) > SightConeCos;
 			if (Distance < Range && bInCone && CanSee(Guard, Player))
 			{
@@ -318,6 +421,15 @@ void UFPSGuardBrainComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		Guard->SetBotAimRotation(Aim);
 		return;
 	}
+	SteadyLeft = FMath::Max(0.0f, SteadyLeft - DeltaTime);
+	if (StaggerLeft > 0.0f)
+	{
+		// No shouting either. Then it has to find its aim again from the start.
+		StaggerLeft -= DeltaTime;
+		TimeSeen = 0.0f;
+		AimErrorTimer = 0.0f;
+		return;
+	}
 	if (WarnTimer > 0.0f)
 	{
 		WarnTimer -= DeltaTime;
@@ -326,6 +438,7 @@ void UFPSGuardBrainComponent::TickComponent(float DeltaTime, ELevelTick TickType
 			WarnOthers();
 		}
 	}
+	PickTarget(Guard, DeltaTime);
 	AFPSCharacter* Player = FindPlayer();
 	UpdateSenses(Guard, Player, DeltaTime);
 
@@ -333,7 +446,15 @@ void UFPSGuardBrainComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	{
 	case EFPSGuardState::Patrol: TickPatrol(Guard, DeltaTime); break;
 	case EFPSGuardState::Search: TickSearch(Guard, DeltaTime); break;
-	case EFPSGuardState::Combat: TickCombat(Guard, Player, DeltaTime); break;
+	case EFPSGuardState::Combat: bSniper ? TickSniper(Guard, Player, DeltaTime) : TickCombat(Guard, Player, DeltaTime); break;
+	}
+	if (bSniper && State != EFPSGuardState::Combat)
+	{
+		if (UFPSSniperLaserComponent* Laser = Guard->FindComponentByClass<UFPSSniperLaserComponent>())
+		{
+			SniperAim = Guard->GetBotEyeLocation() + Guard->GetBotAimRotation().Vector() * 2500.0f;
+			Laser->Set(SniperAim, EFPSSniperLaser::Looking);
+		}
 	}
 }
 
@@ -422,7 +543,11 @@ void UFPSGuardBrainComponent::TickPatrol(AFPSCharacter* Guard, float DeltaTime)
 	}
 	MoveTowards(Guard, Goal, PatrolSpeed, DeltaTime);
 	const FVector Velocity = Guard->GetVelocity();
-	const FVector Ahead = Velocity.SizeSquared2D() > 400.0f ? Velocity.GetSafeNormal2D() : (Goal - Guard->GetActorLocation()).GetSafeNormal2D();
+	FVector Ahead = Velocity.SizeSquared2D() > 400.0f ? Velocity.GetSafeNormal2D() : (Goal - Guard->GetActorLocation()).GetSafeNormal2D();
+	if (bLamp)
+	{
+		Ahead = Ahead.RotateAngleAxis(FMath::Sin(GetWorld()->GetTimeSeconds() * 0.8f + GetUniqueID()) * 38.0f, FVector::UpVector);
+	}
 	FaceTowards(Guard, Guard->GetBotEyeLocation() + Ahead * 500.0f, 3.0f, DeltaTime);
 }
 
@@ -460,6 +585,93 @@ void UFPSGuardBrainComponent::StopShooting(AFPSCharacter* Guard)
 	}
 }
 
+void UFPSGuardBrainComponent::TellPlayers(const FString& Text) const
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APawn* Player = It->IsValid() ? (*It)->GetPawn() : nullptr;
+		if (UFPSMissionPlayerComponent* Own = Player ? Player->FindComponentByClass<UFPSMissionPlayerComponent>() : nullptr)
+		{
+			Own->ShowToast(Text);
+		}
+	}
+}
+
+void UFPSGuardBrainComponent::TickSniper(AFPSCharacter* Guard, const AFPSCharacter* Player, float DeltaTime)
+{
+	StopShooting(Guard);
+	const FVector Eye = Guard->GetBotEyeLocation();
+	if (SniperAim.IsZero())
+	{
+		SniperAim = LastKnown;
+	}
+	EFPSSniperLaser Mode = EFPSSniperLaser::Looking;
+	if (!Player || !bSeesPlayer)
+	{
+		// He looks where he saw you last, and slowly around it.
+		SniperTimer = FMath::Min(SniperTimer, 0.0f);
+		const float Time = GetWorld()->GetTimeSeconds();
+		SniperAim = FMath::VInterpTo(SniperAim, LastKnown + FVector(FMath::Sin(Time * 0.6f) * 260.0f, FMath::Cos(Time * 0.47f) * 260.0f, 30.0f), DeltaTime, 1.6f);
+		if (bAssault && TimeUnseen > 6.0f && Player)
+		{
+			LastKnown = Player->GetActorLocation();
+		}
+	}
+	else
+	{
+		SniperTimer += DeltaTime;
+		if (SniperTimer < SniperAims)
+		{
+			const FVector Chest = Player->GetActorLocation() + FVector(0.0f, 0.0f, Player->IsCrouched() ? 5.0f : 28.0f);
+			SniperAim = FMath::VInterpTo(SniperAim, Chest, DeltaTime, SniperTimer < 0.0f ? 1.5f : 4.5f);
+			Mode = SniperTimer < 0.0f ? EFPSSniperLaser::Looking : EFPSSniperLaser::Aiming;
+		}
+		else
+		{
+			Mode = EFPSSniperLaser::Locked;
+		}
+	}
+	const FVector Along = (SniperAim - Eye).GetSafeNormal();
+	Guard->SetBotAimRotation(Along.Rotation());
+	if (SniperTimer >= SniperAims + SniperHolds)
+	{
+		SniperTimer = -SniperRests;
+		Guard->StartFire();
+		Guard->StopFire();
+	}
+	if (UFPSSniperLaserComponent* Laser = Guard->FindComponentByClass<UFPSSniperLaserComponent>())
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(SniperLaser), false, Guard);
+		Params.AddIgnoredActor(Guard->GetCurrentWeapon());
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Along * SniperReach, ECC_Visibility, Params);
+		Laser->Set(bHit ? FVector(Hit.ImpactPoint) : Eye + Along * SniperReach, Mode);
+	}
+}
+
+bool UFPSGuardBrainComponent::TickCall(AFPSCharacter* Guard, const AFPSCharacter* Player, float DeltaTime)
+{
+	if (CallEvent.IsNone() || bCalled)
+	{
+		return false;
+	}
+	if (CallTimer <= 0.0f)
+	{
+		TellPlayers(TEXT("A RADIO MAN IS CALLING FOR HELP  //  STOP HIM"));
+		UE_LOG(LogTemp, Log, TEXT("[Mission] %s starts calling"), *Guard->GetBotCallsign());
+	}
+	CallTimer += DeltaTime;
+	StopShooting(Guard);
+	FaceTowards(Guard, bSeesPlayer ? Player->GetActorLocation() : LastKnown, 5.0f, DeltaTime);
+	if (CallTimer >= CallSeconds)
+	{
+		bCalled = true;
+		TellPlayers(TEXT("HE GOT THROUGH  //  MORE OF THEM ARE COMING"));
+		AFPSMissionSetPiece::Raise(this, CallEvent);
+	}
+	return true;
+}
+
 void UFPSGuardBrainComponent::TickCombat(AFPSCharacter* Guard, AFPSCharacter* Player, float DeltaTime)
 {
 	if (!Player)
@@ -472,6 +684,11 @@ void UFPSGuardBrainComponent::TickCombat(AFPSCharacter* Guard, AFPSCharacter* Pl
 	const FVector ToPlayer = LastKnown - Here;
 	const float Distance = ToPlayer.Size2D();
 	const FVector Direction = ToPlayer.GetSafeNormal2D();
+
+	if (TickCall(Guard, Player, DeltaTime))
+	{
+		return;
+	}
 
 	// Aim: wide at first, tighter the longer the player stays in view. The error moves in steps, so bursts walk in.
 	AimErrorTimer -= DeltaTime;
@@ -493,11 +710,23 @@ void UFPSGuardBrainComponent::TickCombat(AFPSCharacter* Guard, AFPSCharacter* Pl
 		StrafeTimer = FMath::FRandRange(0.9f, 2.2f);
 		StrafeSign = static_cast<float>(FMath::RandRange(-1, 1));
 	}
-	auto MayStandAt = [this](const FVector& Point) { return bAssault || FVector::Dist2D(Point, Post) < LeashRadius; };
-	if (bSeesPlayer)
+	auto MayStandAt = [this](const FVector& Point) { return bAssault || bRusher || FVector::Dist2D(Point, Post) < LeashRadius; };
+	if (bRusher)
+	{
+		// Straight at you, but not into your face: there he sidesteps, which is the moment to hit him.
+		if (!bSeesPlayer || Distance > 260.0f)
+		{
+			MoveTowards(Guard, LastKnown, RushSpeed, DeltaTime);
+		}
+		else if (const FVector Aside = FVector::CrossProduct(FVector::UpVector, Direction) * StrafeSign; IsPathClear(Guard, Aside, 100.0f))
+		{
+			Guard->AddMovementInput(Aside, FightSpeed * 0.6f);
+		}
+	}
+	else if (bSeesPlayer)
 	{
 		FVector Move = FVector::CrossProduct(FVector::UpVector, Direction) * StrafeSign * 0.8f;
-		if (Distance > (bAssault ? 1100.0f : 1700.0f))
+		if (Distance > (bHeavy ? 600.0f : bAssault ? 1100.0f : 1700.0f))
 		{
 			Move += Direction * 0.7f;
 		}
@@ -508,12 +737,12 @@ void UFPSGuardBrainComponent::TickCombat(AFPSCharacter* Guard, AFPSCharacter* Pl
 		Move = Move.GetSafeNormal2D();
 		if (!Move.IsNearlyZero() && MayStandAt(Here + Move * 100.0f) && IsPathClear(Guard, Move, 100.0f))
 		{
-			Guard->AddMovementInput(Move, FightSpeed * 0.7f);
+			Guard->AddMovementInput(Move, bHeavy ? HeavySpeed : FightSpeed * 0.7f);
 		}
 	}
 	else if (TimeUnseen > 1.5f && Distance > 200.0f && MayStandAt(Here + Direction * 100.0f))
 	{
-		MoveTowards(Guard, LastKnown, FightSpeed, DeltaTime);
+		MoveTowards(Guard, LastKnown, bHeavy ? HeavySpeed : FightSpeed, DeltaTime);
 	}
 	if (bAssault && TimeUnseen > 5.0f)
 	{
@@ -533,17 +762,17 @@ void UFPSGuardBrainComponent::TickCombat(AFPSCharacter* Guard, AFPSCharacter* Pl
 		if (ShootTimer <= 0.0f || !bSeesPlayer)
 		{
 			StopShooting(Guard);
-			ShootTimer = FMath::FRandRange(0.7f, 1.6f);
+			ShootTimer = bHeavy ? FMath::FRandRange(0.6f, 1.1f) : FMath::FRandRange(0.7f, 1.6f);
 		}
 	}
-	else if (bSeesPlayer && ReactionTimer <= 0.0f && ShootTimer <= 0.0f && NumShooting < MaxShooting)
+	else if (bSeesPlayer && (!bRusher || Distance < RushFire) && ReactionTimer <= 0.0f && ShootTimer <= 0.0f && NumShooting < MaxShooting)
 	{
 		const FVector ToChest = (Chest - Guard->GetBotEyeLocation()).GetSafeNormal();
 		if (FVector::DotProduct(Guard->GetBotAimRotation().Vector(), ToChest) > 0.97f)
 		{
 			bShooting = true;
 			++NumShooting;
-			ShootTimer = FMath::FRandRange(0.22f, 0.5f);
+			ShootTimer = bHeavy ? FMath::FRandRange(1.1f, 1.9f) : FMath::FRandRange(0.22f, 0.5f);
 			Guard->StartFire();
 		}
 	}

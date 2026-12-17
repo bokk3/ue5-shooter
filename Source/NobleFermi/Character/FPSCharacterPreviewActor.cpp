@@ -2,6 +2,8 @@
 #include "Character/FPSOperatorGearComponent.h"
 #include "Character/FPSBeltGearComponent.h"
 #include "Character/FPSBreathVaporComponent.h"
+#include "Inventory/FPSLoadout.h"
+#include "Weapons/FPSWeaponDataAsset.h"
 #include "Character/FPSAnimInstance.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Components/StaticMeshComponent.h"
@@ -702,23 +704,6 @@ AFPSCharacterPreviewActor::AFPSCharacterPreviewActor()
 	TableRifleMagMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	TableRifleMagMesh->SetCastShadow(true);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> DefaultRecFinder(TEXT("/Game/Weapons/Meshes/SM_W01_NF98_Receiver.SM_W01_NF98_Receiver"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> DefaultMagFinder(TEXT("/Game/Weapons/Meshes/SM_W01_NF98_Mag.SM_W01_NF98_Mag"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> WeaponGunmetalFinder(TEXT("/Game/Weapons/Materials/MI_Weapon_Gunmetal.MI_Weapon_Gunmetal"));
-	if (DefaultRecFinder.Succeeded())
-	{
-		TableRifleReceiverMesh->SetStaticMesh(DefaultRecFinder.Object);
-	}
-	if (DefaultMagFinder.Succeeded())
-	{
-		TableRifleMagMesh->SetStaticMesh(DefaultMagFinder.Object);
-	}
-	if (WeaponGunmetalFinder.Succeeded())
-	{
-		TableRifleReceiverMesh->SetMaterial(0, WeaponGunmetalFinder.Object);
-		TableRifleMagMesh->SetMaterial(0, WeaponGunmetalFinder.Object);
-	}
-
 	TableWeaponKeyLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("TableWeaponKeyLight"));
 	TableWeaponKeyLight->SetupAttachment(TableWeaponRoot);
 	TableWeaponKeyLight->SetMobility(EComponentMobility::Movable);
@@ -745,14 +730,6 @@ AFPSCharacterPreviewActor::AFPSCharacterPreviewActor()
 	HeldRifleMagMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeldRifleMagMesh->SetCastShadow(true);
 	HeldRifleMagMesh->SetVisibility(true);
-
-	if (DefaultRecFinder.Succeeded()) HeldRifleReceiverMesh->SetStaticMesh(DefaultRecFinder.Object);
-	if (DefaultMagFinder.Succeeded()) HeldRifleMagMesh->SetStaticMesh(DefaultMagFinder.Object);
-	if (WeaponGunmetalFinder.Succeeded())
-	{
-		HeldRifleReceiverMesh->SetMaterial(0, WeaponGunmetalFinder.Object);
-		HeldRifleMagMesh->SetMaterial(0, WeaponGunmetalFinder.Object);
-	}
 
 	AK47Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AK47Mesh"));
 	AK47Mesh->SetupAttachment(TurntableRoot);
@@ -1354,15 +1331,6 @@ void AFPSCharacterPreviewActor::Tick(float DeltaTime)
 
 			if (HeldRifleMagMesh)
 			{
-				const FVector MagOffsets[5] = {
-					FVector(1.5f, 0.0f, -3.5f),
-					FVector(4.5f, 0.0f, -1.2f),
-					FVector(7.5f, 0.0f, -1.8f),
-					FVector(6.5f, 0.0f, -1.6f),
-					FVector(5.0f, 0.0f, -1.4f)
-				};
-				const FVector SeatedLocalOffset = MagOffsets[FMath::Clamp(CurrentWeaponArchetypeIndex, 0, 4)];
-
 				float MagSlideDown = 0.0f;
 				if (bInspecting && W >= 0.12f && W <= 0.44f)
 				{
@@ -1380,7 +1348,7 @@ void AFPSCharacterPreviewActor::Tick(float DeltaTime)
 					}
 				}
 
-				const FVector InspectedLocalOffset = SeatedLocalOffset - FVector(0.0f, 0.0f, MagSlideDown);
+				const FVector InspectedLocalOffset = MagazineSeat - FVector(0.0f, 0.0f, MagSlideDown);
 				HeldRifleMagMesh->SetRelativeLocationAndRotation(InspectedLocalOffset, FRotator::ZeroRotator);
 			}
 		}
@@ -1398,50 +1366,29 @@ void AFPSCharacterPreviewActor::SetEquippedWeaponArchetype(int32 ArchetypeIndex)
 {
 	CurrentWeaponArchetypeIndex = FMath::Clamp(ArchetypeIndex, 0, 4);
 
-	const TCHAR* ReceiverPaths[5] = {
-		TEXT("/Game/Weapons/Meshes/SM_W01_NF98_Receiver.SM_W01_NF98_Receiver"),
-		TEXT("/Game/Weapons/Meshes/SM_W06_Spectre45_Receiver.SM_W06_Spectre45_Receiver"),
-		TEXT("/Game/Weapons/Meshes/SM_W02_VK74_Receiver.SM_W02_VK74_Receiver"),
-		TEXT("/Game/Weapons/Meshes/SM_W03_Falcon50_Receiver.SM_W03_Falcon50_Receiver"),
-		TEXT("/Game/Weapons/Meshes/SM_W04_Breacher12_Receiver.SM_W04_Breacher12_Receiver")
-	};
-
-	const TCHAR* MagPaths[5] = {
-		TEXT("/Game/Weapons/Meshes/SM_W01_NF98_Mag.SM_W01_NF98_Mag"),
-		TEXT("/Game/Weapons/Meshes/SM_W06_Spectre45_Mag.SM_W06_Spectre45_Mag"),
-		TEXT("/Game/Weapons/Meshes/SM_W02_VK74_Mag.SM_W02_VK74_Mag"),
-		TEXT("/Game/Weapons/Meshes/SM_W03_Falcon50_Mag.SM_W03_Falcon50_Mag"),
-		TEXT("/Game/Weapons/Meshes/SM_W04_Breacher12_Mag.SM_W04_Breacher12_Mag")
-	};
-
-	const FVector MagOffsets[5] = {
-		FVector(1.5f, 0.0f, -3.5f),
-		FVector(4.5f, 0.0f, -1.2f),
-		FVector(7.5f, 0.0f, -1.8f),
-		FVector(6.5f, 0.0f, -1.6f),
-		FVector(5.0f, 0.0f, -1.4f)
-	};
-
-	UStaticMesh* RecMesh = LoadObject<UStaticMesh>(nullptr, ReceiverPaths[CurrentWeaponArchetypeIndex]);
-	UStaticMesh* MagMesh = LoadObject<UStaticMesh>(nullptr, MagPaths[CurrentWeaponArchetypeIndex]);
-
-	if (TableRifleReceiverMesh && RecMesh)
+	// The same weapon data as in the game, so the menu always shows the gun that you get.
+	static const FName Ids[5] = { TEXT("W01_NF98"), TEXT("W06_Spectre45"), TEXT("W02_VK74"), TEXT("W03_Falcon50"), TEXT("W04_Breacher12") };
+	const UFPSWeaponDataAsset* Data = FFPSLoadout::LoadData(Ids[CurrentWeaponArchetypeIndex]);
+	if (!Data || !Data->ReceiverMesh)
 	{
-		TableRifleReceiverMesh->SetStaticMesh(RecMesh);
+		return;
 	}
-	if (TableRifleMagMesh && MagMesh)
+
+	MagazineSeat = Data->MagWellSocketOffset;
+	for (UStaticMeshComponent* Gun : { TableRifleReceiverMesh.Get(), HeldRifleReceiverMesh.Get() })
 	{
-		TableRifleMagMesh->SetStaticMesh(MagMesh);
-		TableRifleMagMesh->SetRelativeLocation(MagOffsets[CurrentWeaponArchetypeIndex]);
+		if (Gun)
+		{
+			Gun->SetStaticMesh(Data->ReceiverMesh);
+		}
 	}
-	if (HeldRifleReceiverMesh && RecMesh)
+	for (UStaticMeshComponent* Magazine : { TableRifleMagMesh.Get(), HeldRifleMagMesh.Get() })
 	{
-		HeldRifleReceiverMesh->SetStaticMesh(RecMesh);
-	}
-	if (HeldRifleMagMesh && MagMesh)
-	{
-		HeldRifleMagMesh->SetStaticMesh(MagMesh);
-		HeldRifleMagMesh->SetRelativeLocation(MagOffsets[CurrentWeaponArchetypeIndex]);
+		if (Magazine)
+		{
+			Magazine->SetStaticMesh(Data->MagazineMesh);  // none for a gun without a separate magazine
+			Magazine->SetRelativeLocation(MagazineSeat);
+		}
 	}
 
 	ApplyWeaponFinish();
@@ -1674,6 +1621,9 @@ void AFPSCharacterPreviewActor::ApplyWeaponFinish()
 	auto ApplyToWeaponMesh = [&](UStaticMeshComponent* WeapComp, const FLinearColor& ColorOverride)
 	{
 		if (!WeapComp) return;
+		// Drop the finish of the gun before this one. The factory finish is what the gun itself looks like.
+		WeapComp->EmptyOverrideMaterials();
+		if (CurrentWeaponFinish == EOperatorWeaponFinish::FactoryBluedSteel) return;
 		UMaterialInterface* WeaponMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Characters/BaseMale/Materials/M_Belt_Gear_PBR.M_Belt_Gear_PBR"));
 		if (!WeaponMat)
 		{

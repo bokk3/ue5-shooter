@@ -8,7 +8,8 @@
 class SBox;
 struct FFPSMissionInfo;
 
-DECLARE_DELEGATE_OneParam(FFPSOnMissionChosen, const FFPSMissionInfo&);
+/** The second one: go on from the checkpoint. */
+DECLARE_DELEGATE_TwoParams(FFPSOnMissionChosen, const FFPSMissionInfo&, bool);
 DECLARE_DELEGATE_OneParam(FFPSOnLoadoutSlotChosen, EFPSLoadoutSlot);
 
 /** The single-player screen: the eight missions, the story of the chosen one, what you carry, and the button that starts it. */

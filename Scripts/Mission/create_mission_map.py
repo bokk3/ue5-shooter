@@ -7,8 +7,12 @@ Run make_layout.py and import_mission_assets.py first. Re-running rebuilds the l
 import json
 import math
 import os
+import sys
 
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import level_kit  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 with open(os.path.join(ROOT, "Saved", "MissionArt", "layout.json"), encoding="utf-8") as f:
@@ -158,6 +162,8 @@ for i, p in enumerate(L["props"]):
         a.add_actor_world_offset(V(0, 0, -b.min.z * p["scale"]), False, True)
     if p["hidden"]:
         a.set_actor_hidden_in_game(True)
+    elif not p["tags"]:  # a tag means that the game mode moves it, hides it or blows it up
+        level_kit.climb_over(a)
 
 # ---------------------------------------------------------------------------------------------------- point lights
 CANDELA = 16.0

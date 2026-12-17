@@ -91,6 +91,23 @@ Add a line to `asset_specs.py`. Trellis output is normalized to about 1 m in glT
 
 So a model facing Blender +X with +Z up arrives in UE facing +X with +Z up.
 
+## Guns in the hands
+
+The guns come with a magazine that is part of the model, and nothing says where a hand goes. `gun_specs.py` has the cut and the
+points for each gun. After cleaning:
+
+1. `blender -b --factory-startup -P Scripts/Trellis/fit_guns.py -- SourceArt/Trellis/_Clean SourceArt/Trellis/_Fitted` cuts the
+   magazine off, leaves a hole, and moves the gun so that its grip is where the operator holds every gun. Pictures go to
+   `_Fitted/_check`. "0 open edges left" means that the model is closed.
+2. `import_assets.py` with `NF_TRELLIS_CLEAN` set to the `_Fitted` folder. **Do not import a gun from `_Clean` again**: it would get
+   its built-in magazine back. When only the textures changed, first take the gun's folder out of
+   `Content/NobleFermi/Generated/01_Weapons`: importing over an existing model replaces the shape but keeps the old textures.
+3. `.\Scripts\run_ue_python.ps1 -Script Scripts\Trellis\setup_guns.py -Tag Guns` puts the guns, the points and the sockets on
+   `DA_W01` to `DA_W07`, except guns whose `asset` is `None`.
+4. `.\Scripts\Trellis\capture_guns.ps1` takes pictures of every gun in the hands, in `Saved/Screenshots/Guns`. Look at them.
+
+`fit_guns.py` also makes the guns matt. Trellis makes a black gun out of polished metal, which looks wet in the game.
+
 ## Notes
 
 - In the commandlet, `get_editor_subsystem(StaticMeshEditorSubsystem)` returns None. The deprecated `EditorStaticMeshLibrary` then does nothing without reporting it. `import_assets.py` creates the subsystem directly.

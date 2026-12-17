@@ -723,13 +723,18 @@ bool AFPSWeaponBase::IsBlade() const
 
 void AFPSWeaponBase::StartFire()
 {
+	UFPSMeleeComponent* Melee = GetOwner() ? GetOwner()->FindComponentByClass<UFPSMeleeComponent>() : nullptr;
 	if (IsBlade())
 	{
-		if (UFPSMeleeComponent* Melee = GetOwner() ? GetOwner()->FindComponentByClass<UFPSMeleeComponent>() : nullptr)
+		if (Melee)
 		{
 			Melee->Swing();
 		}
 		return;
+	}
+	if (Melee && Melee->IsSwinging())
+	{
+		return;  // the gun is a club for a moment
 	}
 	if (CurrentState == EFPSWeaponState::Reloading) return;
 
@@ -857,7 +862,7 @@ void AFPSWeaponBase::FireShot()
 			const float DiveSpreadScale = bIsDiving ? 0.45f : 1.0f;
 
 			CurrentSpread = FMath::Min(MaxSpread * DiveSpreadScale, CurrentSpread + SpreadPerShot * DiveSpreadScale);
-			float SpreadHalfAngleRad = FMath::DegreesToRadians((ShooterFPSChar && ShooterFPSChar->IsTacticalBot()) ? 2.4f : (CurrentSpread * 0.5f));
+			float SpreadHalfAngleRad = FMath::DegreesToRadians((ShooterFPSChar && ShooterFPSChar->IsTacticalBot()) ? BotSpread : (CurrentSpread * 0.5f));
 			FVector ShotDirection = FMath::VRandCone(CameraRot.Vector(), SpreadHalfAngleRad);
 
 			UWorld* World = GetWorld();
@@ -1459,6 +1464,10 @@ void AFPSWeaponBase::PlayShellDrop(const FVector& Where, float Loudness) const
 
 FVector AFPSWeaponBase::GetForegripWorldLocation() const
 {
+	if (WeaponDataAsset && WeaponDataAsset->ReceiverMesh && !WeaponDataAsset->LeftHandGripTransform.GetLocation().IsNearlyZero())
+	{
+		return GetActorTransform().TransformPosition(WeaponDataAsset->LeftHandGripTransform.GetLocation());
+	}
 	if (CarbineProcMesh && CarbineProcMesh->IsVisible())
 	{
 		return CarbineProcMesh->GetComponentTransform().TransformPosition(FVector(25.0f, 0.0f, 0.2f));

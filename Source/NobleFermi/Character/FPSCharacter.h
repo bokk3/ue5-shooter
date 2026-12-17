@@ -87,6 +87,14 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Movement")
 	TObjectPtr<class UFPSSlideComponent> SlideComponent;
 
+	/** The dive of the sample-locomotion operator: direction, pose and getting up. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Movement")
+	TObjectPtr<class UFPSDiveComponent> DiveComponent;
+
+	/** Footsteps of the sample-locomotion operator, when the foot lands. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Audio")
+	TObjectPtr<class UFPSFootstepComponent> FootstepComponent;
+
 	/** Generated gear (helmets, carriers, pads...) pinned to bones; replicated. See UFPSWearableComponent. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FPS Character|Gear")
 	TObjectPtr<class UFPSWearableComponent> WearableComponent;

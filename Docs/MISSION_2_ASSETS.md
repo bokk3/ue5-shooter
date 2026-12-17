@@ -1,7 +1,13 @@
 # Mission two: CARGA NEGRA, asset list for Trellis
 
 60 new models in three waves. The prompts are in `Scripts/Trellis/prompts.py` (batch `09_CargoShip`) and the sizes in
-`asset_specs.PLANNED`, so the list can go straight to the Asset Studio. Nothing has been generated yet.
+`asset_specs.py`. **57 of the 60 are made** and imported into `Content/NobleFermi/Generated/09_CargoShip`. Still missing:
+`Deck_MooringWinch`, `Engine_Turbocharger` and `Crew_Accordion` (in `asset_specs.PLANNED`). Some came out different from the prompt:
+`Container20_Tank` is a small steel box container, `Container20_Reefer` is half as long as a real one, `Deck_LifeRaft` is an open raft
+and `Escape_LifeVest` is a raincoat.
+
+The level is `L_Mission_CargaNegra`, built by `Scripts/Mission/create_carga_negra.py`. It has ten legs instead of seven: the valve
+and the breaker each have their own, and so do the stairwell on the way back and the lifeboat.
 
 ## The mission
 
@@ -127,7 +133,7 @@ Rain already exists in the game: `AFPSWeatherManager` has a North Sea storm sett
 ## Code the mission needs besides assets
 
 Built, for any mission level (`FPSMissionSetPieces.h`; place them from a map script with `Scripts/Mission/level_kit.py`).
-They react to mission events, are single player only, and are all used in the small test ship `L_Mission_SetPieces`
+They react to mission events, work for more than one player (section 7 of the roadmap), and are all used in the small test ship `L_Mission_SetPieces`
 (`Scripts/Mission/create_set_piece_test.py`).
 
 | Piece | What it does |
@@ -138,11 +144,13 @@ They react to mission events, are single player only, and are all used in the sm
 | `AFPSMissionWater` | Rises on an event, slows you down, lifts what is tagged `Floats` |
 | `AFPSMissionSound` | An engine, alarm or leak at a spot, muffled by walls |
 | `AFPSMissionShipMotion` | Rolls the sea, the camera and what is tagged `Sway` or `Slides`, and can make the ship list. The floor stays level |
+| `AFPSMissionSearchlight` | Sweeps a beam; a player who stays in it is called out, first to look, then to fight. Cover and steam stop it |
 | `AFPSMissionAtmosphere` | Also rain, lightning with thunder, failing tubes, alarm lights and turning beacons |
 
 The sounds come from `Scripts/Mission/make_storm_audio.py`. The rolling camera has its own switch in the settings.
 
-Still to do: the mission picker in the menu, the sweeping searchlight that alerts guards, and the level itself.
+The rusher with a shotgun is `rusher=True` on a guard in `level_kit.py`. Still to do: extinguishers that go off when shot, the three things to
+find, radio lines, and caps and hard hats for the crew.
 
 ## Generate it
 

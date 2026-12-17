@@ -11,7 +11,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Mission/FPSMissionActors.h"
-#include "Mission/FPSMissionGameMode.h"
+#include "Mission/FPSMissionGameState.h"
 #include "RenderUtils.h"
 #include "SceneManagement.h"
 #include "RHIGlobals.h"
@@ -411,7 +411,7 @@ void UFPSGraphicsOptions::ApplyPreset(UWorld* World, int32 Preset, float& OutScr
 		Settings->SaveSettings();
 	}
 	RunPreset(World, Chosen, Chosen.FpsLimit);
-	if (AFPSMissionGameMode* Mission = Preset == 0 ? World->GetAuthGameMode<AFPSMissionGameMode>() : nullptr)
+	if (AFPSMissionGameState* Mission = Preset == 0 ? AFPSMissionGameState::Get(World) : nullptr)
 	{
 		Mission->ApplyLaptopBaseline();  // the mission has a still lighter one
 	}

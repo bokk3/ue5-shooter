@@ -1,5 +1,5 @@
 #include "Mission/FPSMissionTravel.h"
-#include "Mission/FPSMissionGameMode.h"
+#include "Mission/FPSMissionGameState.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -66,11 +66,12 @@ namespace
 	}
 }
 
-void FPSMissionTravel::OpenMission(const UObject* Context, const FString& Map)
+void FPSMissionTravel::OpenMission(const UObject* Context, const FString& Map, bool bContinue)
 {
-	if (!OpenInNewProcess(*Map, MissionMode))
+	const FString Mode = bContinue ? FString::Printf(TEXT("%s?%s"), MissionMode, ContinueOption) : FString(MissionMode);
+	if (!OpenInNewProcess(*Map, *Mode))
 	{
-		UGameplayStatics::OpenLevel(Context, FName(*Map), true, MissionMode);
+		UGameplayStatics::OpenLevel(Context, FName(*Map), true, Mode);
 	}
 }
 
@@ -94,6 +95,5 @@ void FPSMissionTravel::OpenMenu(const UObject* Context)
 
 bool FPSMissionTravel::IsInMission(const UObject* Context)
 {
-	const UWorld* World = Context ? Context->GetWorld() : nullptr;
-	return World && World->GetAuthGameMode<AFPSMissionGameMode>() != nullptr;
+	return AFPSMissionGameState::Get(Context) != nullptr;
 }

@@ -47,6 +47,9 @@ Without the sample content the operator does not work. [Scripts/ThirdPartyConten
 |---|---|---|
 | `/Game/Maps/MenuMap` | Main menu with the hangar | `Scripts/create_menu_map.py` |
 | `L_Mission_MareEscura` | Mission one | `Scripts/Mission/create_mission_map.py` and `make_layout.py` |
+| `L_Mission_CargaNegra` | Mission two | `Scripts/Mission/create_carga_negra.py` |
+| `L_Mission_BaiaBrava` | Mission three | `Scripts/Mission/create_baia_brava.py`. The ground: `bay.py` (shape), `make_coast.py` (plain Python), `import_coast.py` (in Unreal) |
+| `L_Mission_FerroVelho` | Mission four | `Scripts/Mission/create_ferro_velho.py`. Models that are not there yet are replaced by `port()`; run it again after importing them |
 | `L_Mission_SetPieces` | Small test ship with every set piece | `Scripts/Mission/create_set_piece_test.py` |
 | `L_Range` | Shooting range and climbing course. The project's default map | `Scripts/create_range_map.py` |
 | `L_AssetGallery` | Every imported model at real size | `Scripts/Trellis/` |
@@ -85,17 +88,23 @@ One game module, `Source/NobleFermi`, and a small editor module, `NobleFermiEdit
 
 ### A mission
 
-`AFPSMissionGameMode` runs it, on top of `AFPSMultiplayerGameMode`.
+`AFPSMissionGameMode` makes the rules, on the server only, on top of `AFPSMultiplayerGameMode`. It writes the facts into
+`AFPSMissionGameState`, which every PC has: the HUD, the atmosphere and the set pieces read them there. The player's keys, light
+and healing are in `UFPSMissionPlayerComponent`. The last checkpoint is in `UFPSCampaignSave`; the menu continues from it.
 
 | Piece | What it does |
 |---|---|
-| `AFPSMissionZone` | One leg: a box, a name, an objective, and a goal (reach, hold E, hold out). Start points are tagged `Checkpoint<N>` |
+| `AFPSMissionZone` | One leg: a box, a name, an objective, and a goal (reach, hold E, hold out, collect). Start points are tagged `Checkpoint<N>` |
 | Events | Names like `Zone3` or `PowerOff`. Entering a zone, finishing a goal or opening a door raises one. Guards, doors, rooms, water and tagged level pieces (`Show:`, `Remove:`) react |
 | `AFPSMissionGuardSpawn`, `UFPSGuardBrainComponent` | A guard and his brain: patrol, search, fight. No navigation mesh, he steers with short traces |
+| `bLamp`, `CallEvent` on a guard spawn | A searcher with a lamp (`UFPSGuardLampComponent`), who sees best inside his own beam; a radio man, who raises the event when his call of 5.5 seconds gets through |
+| `bSniper`, `bHeavy` on a guard spawn | A sniper who shows a red laser (`UFPSSniperLaserComponent`) about two seconds before he fires, and leaves his rifle to you (event `SniperRifle`); a slow, armoured man who only flinches when hit in the head |
+| `IfEvent`, `UnlessEvent` on a guard spawn | He comes only if that event has happened, or only if it has not: for targets that can be done in any order |
 | `AFPSMissionAtmosphere`, `AFPSMissionRoom` | Light, fog, rain, sound and music per place |
-| `FPSMissionSetPieces.h` | Door, steam, water, sound, ship motion |
+| `FPSMissionSetPieces.h` | Door, steam, sound, ship motion; water that rises, waves and pushes; `AFPSMissionFind`, something to take with E, for a Collect zone or just hidden. With `UseSeconds` it is a target to hold E on, with `StaySeconds` one you have to stay near; each finished target is a checkpoint |
+| `AFPSMissionCrane`, `AFPSMissionBlast` (`FPSMissionMachines.h`) | A crane that carries a container to and fro, or drops it once (`DropEvent`, then `LandedEvent`); a row of explosions with smoke for the rest of the mission |
 | `AFPSMissionRoute` | The way the test bot walks |
-| `FFPSMissionInfo` (`FPSMissionList`) | The eight missions as the menu shows them. A mission lights up when its level exists |
+| `FFPSMissionInfo` (`FPSMissionList`) | The eight missions as the menu shows them. A mission lights up when its level exists. `OnlyGun` and `FirstFind`: start with one pistol, and take this rifle from the first body (event `Armed`) |
 | `UFPSCampaignSave` | `Saved/SaveGames/Campaign.sav`: the loadout, finished missions and best times. `-unattended` runs use `CampaignTest` |
 
 **The loadout** (`Inventory/FPSLoadout`): at most two large guns, a pistol, a blade, one frag and one flashbang. The mission gives it to the player with
@@ -105,8 +114,8 @@ loadout is used. `X` swings the blade (`UFPSMeleeComponent`). Not finished for n
 
 A level is a Python script that places these, best through `Scripts/Mission/level_kit.py`.
 
-**Known debt:** the mission state, the keys E, F and N and the HUD data live in the game mode and assume one local player. The roadmap moves them
-in phase 2 ([section 7](ROADMAP_SINGLE_PLAYER.md#7-multiplayer-first-rules)).
+**Known debt:** the mission state is sent to every PC now, but no mission has been played with two players yet
+([section 7](ROADMAP_SINGLE_PLAYER.md#7-multiplayer-first-rules)).
 
 ### What already works over the network
 
@@ -124,7 +133,7 @@ Old documents and some names in the code promise more than there is.
 |---|---|
 | "128-tick authoritative server" | Was never built. Listen server only |
 | "Slide, shoulder swap (V)" | The code exists, but is not connected on the current operator |
-| "Ballistic dive with body tilt" | The movement works, the pose does not |
+| "Ballistic dive with body tilt" | The pose is in `UFPSDiveComponent`: compiled on 16 December 2026, not seen in the game yet |
 | "21-bone `SK_BaseMale`, procedural NF-98, AK-47" | The old body and guns. The decoy still uses that body |
 | "Server browser" | The list is made up |
 | "Key bindings" | `UFPSKeybindSubsystem` is not used by anything |

@@ -157,6 +157,14 @@ def clean(name, src, dst, sp):
     me.transform(Matrix.Translation(Vector(-pivot)))
     me.update()
 
+    # An imported texture keeps its full source on disk, whatever size the game uses: 4K ones made 57 models 1.8 GB.
+    cap = 1024 if sp["kind"] in ("held", "pickup") else 2048
+    for image in bpy.data.images:
+        largest = max(image.size)
+        if largest > cap:
+            image.scale(*(max(1, round(s * cap / largest)) for s in image.size))
+            image.pack()
+
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", use_selection=False, export_yup=True,
                               export_apply=True, export_image_format="AUTO", export_animations=False)

@@ -15,7 +15,8 @@ enum class EFPSMissionGoal : uint8
 {
 	None,      // reaching the next zone is enough
 	Interact,  // hold E at GoalPoint for GoalSeconds
-	HoldOut    // stay in the zone for GoalSeconds
+	HoldOut,   // stay in the zone for GoalSeconds
+	Collect    // find every AFPSMissionFind of this zone, in any order
 };
 
 /**
@@ -103,6 +104,33 @@ public:
 	/** Attackers know where the player is and push towards them (reinforcements). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
 	bool bAssault = false;
+
+	/** Carries a shotgun. Once he knows where you are he runs at you, fires up close, and never falls back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	bool bRusher = false;
+
+	/** Walks with a light that swings from side to side. He sees well in it and badly next to it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	bool bLamp = false;
+
+	/** Not none: carries a radio. Once he knows where you are he stands still and calls; left alone, he raises this event. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	FName CallEvent;
+
+	/** Stays at his post with a long rifle, sees very far and shows it: a red line, then a shot (UFPSSniperLaserComponent). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	bool bSniper = false;
+
+	/** Thick armour, also around the head: slow, hard to shake and he fires long bursts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	bool bHeavy = false;
+
+	/** Only comes if this has happened already, or only if it has not. For legs that can be done in any order. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	FName IfEvent;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	FName UnlessEvent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
 	FString Callsign = TEXT("MARE GUARD");
@@ -266,9 +294,6 @@ public:
 	void SnapNextFrame() { SnapFrames = 3; }  // the camera itself may be a frame behind
 
 	void OnMissionEvent(FName Event);
-
-	/** 0 = nobody knows, 1 = open fight. Drives the music. */
-	float CombatLevel = 0.0f;
 
 	/** Night vision: a little brighter, green, and everything warm stands out. */
 	void SetNightVision(bool bEnabled);

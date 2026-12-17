@@ -24,10 +24,10 @@ namespace MagazineReload
 	constexpr float GroundSeconds = 25.0f;
 	constexpr float Kilos = 0.4f;
 
-	/** A shotgun is loaded shell by shell, and a revolver's cylinder stays on the gun. */
+	/** A revolver's cylinder stays on the gun. Our shotgun has a box magazine. */
 	bool HasLooseMagazine(const UFPSWeaponDataAsset& Data)
 	{
-		return Data.Archetype != EFPSWeaponArchetype::Shotgun && !Data.GetName().Contains(TEXT("W07"));
+		return !Data.GetName().Contains(TEXT("W07"));
 	}
 }
 

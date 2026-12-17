@@ -69,6 +69,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Combat|Shield")
 	float ShieldRegenRate = 30.0f;
 
+	/** What is left of a hit in the head: below 1 behind a visor. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Health")
+	float HeadshotScale = 1.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FPS Combat|Shield")
 	float ShieldRegenDelay = 4.5f;
 

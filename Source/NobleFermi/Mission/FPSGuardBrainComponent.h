@@ -43,11 +43,16 @@ public:
 	/** Another guard or an event reports the player at this position. */
 	void Alert(const FVector& Where, bool bFight);
 
+	/**
+	 * Cannot move, look or shoot for a while: hit in the head, an arm or a leg, or held from behind. A guard shrugs off a second
+	 * hit that follows too soon, unless bAlways.
+	 */
+	void Stagger(float Seconds, bool bAlways);
+
+	bool IsSniper() const { return bSniper; }
+
 	/** Back to the post and calm (the player died and restarts at the checkpoint). */
 	void ResetToPost();
-
-	/** Set by the game mode: the player's light is on, which carries further at night. */
-	static bool bPlayerLightOn;
 
 private:
 	UFUNCTION()
@@ -57,7 +62,14 @@ private:
 	void HandleDamage(float Damage, AActor* Attacker, const FHitResult& HitResult, bool bIsHeadshot, bool bShieldBroken);
 
 	AFPSCharacter* GetGuard() const;
+
+	/** The player this guard is after; null when everybody is down. */
 	AFPSCharacter* FindPlayer() const;
+	void PickTarget(const AFPSCharacter* Guard, float DeltaTime);
+
+	TWeakObjectPtr<AFPSCharacter> Target;
+	float TargetTimer = 0.0f;
+
 	void UpdateSenses(AFPSCharacter* Guard, AFPSCharacter* Player, float DeltaTime);
 	bool CanSee(const AFPSCharacter* Guard, const AFPSCharacter* Player) const;
 	void EnterCombat(bool bWarnOthers);
@@ -70,6 +82,13 @@ private:
 	void TickCombat(AFPSCharacter* Guard, AFPSCharacter* Player, float DeltaTime);
 	void StopShooting(AFPSCharacter* Guard);
 
+	/** The radio man: true as long as he is busy calling. */
+	bool TickCall(AFPSCharacter* Guard, const AFPSCharacter* Player, float DeltaTime);
+	void TellPlayers(const FString& Text) const;
+
+	/** The sniper: follows you with his light, holds it still for a moment, and shoots there. */
+	void TickSniper(AFPSCharacter* Guard, const AFPSCharacter* Player, float DeltaTime);
+
 	EFPSGuardState State = EFPSGuardState::Patrol;
 	TArray<FVector> PatrolPoints;
 	FVector Post = FVector::ZeroVector;
@@ -77,6 +96,15 @@ private:
 	float SightRange = 2600.0f;
 	float LeashRadius = 900.0f;
 	bool bAssault = false;
+	bool bRusher = false;
+	bool bLamp = false;
+	bool bSniper = false;
+	bool bHeavy = false;
+	float SniperTimer = 0.0f;
+	FVector SniperAim = FVector::ZeroVector;
+	FName CallEvent;
+	float CallTimer = 0.0f;
+	bool bCalled = false;
 
 	int32 PatrolIndex = 0;
 	float WaitTimer = 0.0f;
@@ -93,6 +121,9 @@ private:
 
 	/** Seconds until this guard shouts to the others; a guard taken out before that stays silent. */
 	float WarnTimer = -1.0f;
+
+	float StaggerLeft = 0.0f;
+	float SteadyLeft = 0.0f;  // no new stagger until this is over
 
 	bool bShooting = false;
 	float ShootTimer = 0.0f;

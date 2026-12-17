@@ -13,7 +13,7 @@ const TArray<FFPSMissionInfo>& FFPSMissionInfo::GetAll()
 			TEXT("The ship rolls, the water rises, and not everybody is leaving."), TEXT("11 MIN") },
 		{ 3, TEXT("BaiaBrava"), TEXT("BAÍA BRAVA"), TEXT("WILD BAY"), TEXT("Beach and fishing huts, foggy dawn"), TEXT("Hunted, with only a pistol"),
 			TEXT("You wake up on the sand with a pistol and something on your back that makes time stutter. They are already looking for you, ")
-			TEXT("and the tide is coming in."), TEXT("9 MIN") },
+			TEXT("and the tide is coming in."), TEXT("9 MIN"), TEXT("W06_Spectre45"), TEXT("W02_VK74") },
 		{ 4, TEXT("FerroVelho"), TEXT("FERRO VELHO"), TEXT("SCRAPYARD"), TEXT("Container port, grey afternoon"), TEXT("Three targets, in your own order"),
 			TEXT("Three things in this port keep the Companhia running: fuel, a crane and a server. You decide which goes first. ")
 			TEXT("What you do first changes the rest."), TEXT("10 MIN") },

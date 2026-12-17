@@ -61,6 +61,8 @@
 #include "Character/FPSWearableComponent.h"
 #include "Character/FPSOperatorCameraComponent.h"
 #include "Character/FPSDeathComponent.h"
+#include "Character/FPSDiveComponent.h"
+#include "Character/FPSFootstepComponent.h"
 #include "Character/FPSSlideComponent.h"
 
 namespace
@@ -282,6 +284,8 @@ AFPSCharacter::AFPSCharacter(const FObjectInitializer& ObjectInitializer)
 	OperatorCamera = CreateDefaultSubobject<UFPSOperatorCameraComponent>(TEXT("OperatorCamera"));
 	DeathComponent = CreateDefaultSubobject<UFPSDeathComponent>(TEXT("DeathComponent"));
 	SlideComponent = CreateDefaultSubobject<UFPSSlideComponent>(TEXT("SlideComponent"));
+	DiveComponent = CreateDefaultSubobject<UFPSDiveComponent>(TEXT("DiveComponent"));
+	FootstepComponent = CreateDefaultSubobject<UFPSFootstepComponent>(TEXT("FootstepComponent"));
 	WearableComponent = CreateDefaultSubobject<UFPSWearableComponent>(TEXT("WearableComponent"));
 	// Default kit until loadouts choose the gear (roadmap B2). Fitted in Scripts/create_wearables.py.
 	for (const TCHAR* Item : { TEXT("Helmet_HighCut_Tan"), TEXT("Headset"), TEXT("PlateCarrier"), TEXT("KneePad_L"), TEXT("KneePad_R") })
@@ -1098,8 +1102,8 @@ void AFPSCharacter::Tick(float DeltaTime)
 		UpdateLocomotionAnimation(DeltaTime);
 	}
 
-	// Physical Surface Footstep Cadence Tracking
-	if (GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround() && !bIsDead && !IsBallisticDiving() && !IsSliding())
+	// Steps by distance, for the old body. The current operator has UFPSFootstepComponent.
+	if (!bUseSampleLocomotion && GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround() && !bIsDead && !IsBallisticDiving() && !IsSliding())
 	{
 		const float GroundSpeed = GetVelocity().Size2D();
 		if (GroundSpeed > 25.0f)
@@ -1544,7 +1548,7 @@ float AFPSCharacter::GetFermiDecoyRemaining() const
 
 void AFPSCharacter::TriggerBallisticDive()
 {
-	if (!FPSMovementComponent || bIsDead)
+	if (!FPSMovementComponent || bIsDead || !FPSMovementComponent->CanStartBallisticDive())
 	{
 		return;
 	}
@@ -1561,7 +1565,7 @@ void AFPSCharacter::TriggerBallisticDive()
 		DesiredDiveDir = GetVelocity().Size2D() > 30.0f ? GetVelocity().GetSafeNormal2D() : GetActorForwardVector();
 	}
 
-	if (FPSMovementComponent->TryStartBallisticDive(DesiredDiveDir))
+	if (bUseSampleLocomotion ? DiveComponent->TryDive() : FPSMovementComponent->TryStartBallisticDive(DesiredDiveDir))
 	{
 		UWorld* World = GetWorld();
 		if (World)
@@ -1698,7 +1702,7 @@ void AFPSCharacter::HandleOnDeath(AActor* KillerActor)
 	}
 	bIsDead = true;
 	const FVector VelocityAtDeath = GetVelocity();
-	const bool bOnFeet = GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround();
+	const bool bOnFeet = GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround() && !DiveComponent->IsDiving();
 
 	StopFire();
 	bBotIsFiringBurst = false;
@@ -1826,12 +1830,21 @@ void AFPSCharacter::HandleOnDamageTaken(float Damage, AActor* Attacker, const FH
 		ShotDir = (GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal();
 	}
 
+	const EFPSBodyDamageZone Zone = FFPSHumanSkeleton::GetDamageZoneForBone(HitResult.BoneName);
+	const bool bHitHead = Zone == EFPSBodyDamageZone::Head || Zone == EFPSBodyDamageZone::Neck;
+	const bool bHitLeg = Zone == EFPSBodyDamageZone::Thighs || Zone == EFPSBodyDamageZone::Calves || Zone == EFPSBodyDamageZone::Feet;
 	if (UFPSOperatorAnimInstance* OperatorAnim = UFPSOperatorAnimInstance::Get(this))
 	{
 		if (GetNetMode() != NM_DedicatedServer)
 		{
-			OperatorAnim->PlayHitReact(ShotDir, Damage);
+			// A hit in the head or a leg is never a light one.
+			OperatorAnim->PlayHitReact(ShotDir, bHitHead || bHitLeg ? FMath::Max(Damage, 35.0f) : Damage);
+			OperatorAnim->Flinch(Zone);
 		}
+	}
+	if (bHitLeg && FPSMovementComponent)
+	{
+		FPSMovementComponent->Stumble(0.7f);
 	}
 
 	// Shatter, helmet pop and accolades are decided by the server and multicast from there.
@@ -1853,14 +1866,13 @@ void AFPSCharacter::HandleOnDamageTaken(float Damage, AActor* Attacker, const FH
 		}
 	}
 
-	// 2. Lethal Headshot Ballistic Helmet Pop
-	if (bServerDecides && bIsHeadshot && HealthComponent && HealthComponent->IsDead() && !bIsHelmetPopped)
+	// 2. A headshot knocks the helmet off, also when the operator lives
+	if (bServerDecides && bIsHeadshot && !bIsHelmetPopped)
 	{
 		MulticastPopBallisticHelmet(ShotDir);
 	}
 
 	// 3. Limb Trauma Flinch Read
-	const EFPSBodyDamageZone Zone = FFPSHumanSkeleton::GetDamageZoneForBone(HitResult.BoneName);
 	if (Zone == EFPSBodyDamageZone::UpperArms || Zone == EFPSBodyDamageZone::LowerArms || Zone == EFPSBodyDamageZone::Hands ||
 	    Zone == EFPSBodyDamageZone::Thighs || Zone == EFPSBodyDamageZone::Calves || Zone == EFPSBodyDamageZone::Feet)
 	{
@@ -2757,7 +2769,8 @@ void AFPSCharacter::TriggerSurfaceFootstep(float VolumeScale)
 
 	if (SelectedSounds->Num() > 0)
 	{
-		FootstepAlternator = (FootstepAlternator + 1) % SelectedSounds->Num();
+		// Two or three sounds per surface: another one than the last, never quite as loud or as high.
+		FootstepAlternator = (FootstepAlternator + FMath::RandRange(1, FMath::Max(1, SelectedSounds->Num() - 1))) % SelectedSounds->Num();
 		USoundBase* SoundToPlay = (*SelectedSounds)[FootstepAlternator];
 
 		if (SoundToPlay)
@@ -2767,10 +2780,10 @@ void AFPSCharacter::TriggerSurfaceFootstep(float VolumeScale)
 				this,
 				SoundToPlay,
 				FootstepLocation,
-				VolumeScale,
+				VolumeScale * FMath::FRandRange(0.88f, 1.06f),
 				70.0f,
 				2400.0f,
-				FMath::RandRange(0.96f, 1.04f),
+				FMath::FRandRange(0.91f, 1.09f),
 				EFPSAudioChannel::SFX
 			);
 

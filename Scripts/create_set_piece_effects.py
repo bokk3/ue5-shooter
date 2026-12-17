@@ -56,4 +56,24 @@ return saturate(smoothstep(1.0, 0.15, r) * (0.75 + 0.35 * n) * smoothstep(1.0, 0
     g.link(shape, soft, "Opacity")
     g.done(emissive_color=g.code(F3, "return float3(R, G, B);", R=g.instance(2, 0.3), G=g.instance(3, 0.3), B=g.instance(4, 0.3)), opacity=soft)
 
+# The light of a guard's lamp, hanging in fog: a cone (point at the lamp) and, with Ball at 1, the glare around the lamp.
+# Not dimmed by the fog the way a solid thing is, because you have to see it before you see the man.
+if missing("M_FX_Beam"):
+    g = Graph("M_FX_Beam", shading_model=UNLIT, blend_mode=ADDITIVE, two_sided=True, use_translucency_vertex_fog=False)
+    g.done(emissive_color=g.code(F3, """
+float3 toCam = Cam - WP;
+float away = length(toCam);
+float facing = abs(dot(normalize(N), toCam / max(away, 1)));
+float along = saturate((P.z + 50) * 0.01);                        // 1 at the lamp, 0 at the far end
+float cone = pow(along, 1.6) * facing * facing * 0.11 * smoothstep(60, 350, away);
+float ball = pow(facing, 5) * 1.5 * smoothstep(120, 500, away);
+return float3(1.0, 0.93, 0.80) * lerp(cone, ball, Ball) * exp(-away / 5200);
+""", WP=g.node("WorldPosition"), Cam=g.node("CameraPositionWS"), N=g.node("VertexNormalWS"), P=g.node("LocalPosition"),
+        Ball=g.node("ScalarParameter", parameter_name="Ball", default_value=0.0)))
+
+# A sniper's red line, its dot, and the glint of his scope. Thin as it is, it must not fade in the distance.
+if missing("M_FX_Laser"):
+    g = Graph("M_FX_Laser", shading_model=UNLIT, blend_mode=ADDITIVE, use_translucency_vertex_fog=False)
+    g.done(emissive_color=g.code(F3, "return float3(1.0, 0.035, 0.02) * Strength;", Strength=g.node("ScalarParameter", parameter_name="Strength", default_value=3.0)))
+
 unreal.log("[SetPieceFX] done")

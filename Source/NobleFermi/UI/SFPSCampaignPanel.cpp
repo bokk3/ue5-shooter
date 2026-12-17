@@ -111,15 +111,53 @@ TSharedRef<SWidget> SFPSCampaignPanel::MakeStory()
 	const FFPSMissionInfo& Mission = GetMission();
 	const FFPSMissionRecord* Record = UFPSCampaignSave::Get().FindRecord(Mission.Id);
 	const bool bPlayable = Mission.IsPlayable();
+	const FFPSMissionCheckpoint* Checkpoint = bPlayable ? UFPSCampaignSave::Get().FindCheckpoint(Mission.Id) : nullptr;
+	const bool bContinue = Checkpoint != nullptr;
 
 	TSharedRef<SHorizontalBox> Facts = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 34.0f, 0.0f)[ Fact(TEXT("LENGTH"), Mission.Length) ]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 34.0f, 0.0f)[ Fact(TEXT("HOW YOU PLAY IT"), Mission.Style) ];
+	if (Checkpoint)
+	{
+		Facts->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 34.0f, 0.0f)[ Fact(TEXT("CHECKPOINT"), FString::Printf(TEXT("%s, %s"), *Checkpoint->AreaName, *MissionTime(Checkpoint->Seconds)), Amber) ];
+	}
 	if (Record)
 	{
 		Facts->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 34.0f, 0.0f)[ Fact(TEXT("BEST TIME"), MissionTime(Record->BestSeconds), Green) ];
 		Facts->AddSlot().AutoWidth()[ Fact(TEXT("FEWEST DEATHS"), FString::FromInt(Record->FewestDeaths), Green) ];
 	}
+
+	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth()
+		[
+			SNew(SBox).MinDesiredWidth(250.0f)
+			[
+				Button(!bPlayable ? TEXT("NOT BUILT YET") : bContinue ? TEXT("CONTINUE") : Record ? TEXT("PLAY AGAIN") : TEXT("START MISSION"), true, FOnClicked::CreateLambda([this, bContinue]()
+				{
+					OnPlay.ExecuteIfBound(GetMission(), bContinue);
+					return FReply::Handled();
+				}), bPlayable)
+			]
+		];
+	if (bContinue)
+	{
+		Buttons->AddSlot().AutoWidth().Padding(12.0f, 0.0f, 0.0f, 0.0f)
+		[
+			Button(TEXT("START OVER"), false, FOnClicked::CreateLambda([this]()
+			{
+				OnPlay.ExecuteIfBound(GetMission(), false);
+				return FReply::Handled();
+			}))
+		];
+	}
+	Buttons->AddSlot().AutoWidth().Padding(12.0f, 0.0f, 0.0f, 0.0f)
+	[
+		Button(TEXT("CHANGE LOADOUT"), false, FOnClicked::CreateLambda([this]()
+		{
+			OnLoadout.ExecuteIfBound(EFPSLoadoutSlot::Large1);
+			return FReply::Handled();
+		}))
+	];
 
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
@@ -145,26 +183,7 @@ TSharedRef<SWidget> SFPSCampaignPanel::MakeStory()
 		+ SVerticalBox::Slot().AutoHeight()[ Facts ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 22.0f, 0.0f, 0.0f).HAlign(HAlign_Left)
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth()
-			[
-				SNew(SBox).MinDesiredWidth(250.0f)
-				[
-					Button(!bPlayable ? TEXT("NOT BUILT YET") : Record ? TEXT("PLAY AGAIN") : TEXT("START MISSION"), true, FOnClicked::CreateLambda([this]()
-					{
-						OnPlay.ExecuteIfBound(GetMission());
-						return FReply::Handled();
-					}), bPlayable)
-				]
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(12.0f, 0.0f, 0.0f, 0.0f)
-			[
-				Button(TEXT("CHANGE LOADOUT"), false, FOnClicked::CreateLambda([this]()
-				{
-					OnLoadout.ExecuteIfBound(EFPSLoadoutSlot::Large1);
-					return FReply::Handled();
-				}))
-			]
+			Buttons
 		];
 }
 

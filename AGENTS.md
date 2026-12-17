@@ -53,8 +53,8 @@ Engine: `D:\epuc\UE_5.8`, an installed build. Project: `D:\epuc\Projects\noble-f
 ## Rules for the code
 
 1. **The server decides, clients show.** Rules in the game mode, facts everyone must see in a replicated game state, looks on each PC.
-2. **No keys in a game mode, no `GetPlayerPawn(this, 0)` in rules or guards, no `SetGlobalTimeDilation`.** Old mission code still does the first two; new
-   code does not. All eight rules are in [section 7 of the roadmap](Docs/ROADMAP_SINGLE_PLAYER.md#7-multiplayer-first-rules).
+2. **No keys in a game mode, no `GetPlayerPawn(this, 0)` in rules or guards, no `SetGlobalTimeDilation`.** Facts of a mission
+   go into `AFPSMissionGameState`, keys into `UFPSMissionPlayerComponent`. All eight rules are in [section 7 of the roadmap](Docs/ROADMAP_SINGLE_PLAYER.md#7-multiplayer-first-rules).
 3. **No engine changes**, and no new experimental plugin that the game needs to run.
 4. **Levels are scripts.** Do not edit a generated `.umap` by hand: change the script in `Scripts/Mission/` and run it again.
 5. **Reuse first:** `level_kit.py`, `FPSMissionSetPieces.h`, `UFPSShotEffects`, `UFPSWearableComponent`.

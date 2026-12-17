@@ -107,6 +107,7 @@ void UFPSHealthComponent::ApplyDamage(float BaseDamage, AActor* InstigatorActor,
 	// Headshots cleanly bypass body armor plates directly to biological vitals
 	if (bIsHeadshot)
 	{
+		FinalDamage *= HeadshotScale;
 		CurrentHealth = FMath::Max(0.0f, CurrentHealth - FinalDamage);
 	}
 	else

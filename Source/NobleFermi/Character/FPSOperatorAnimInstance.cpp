@@ -4,6 +4,7 @@
 
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
+#include "BodyMechanics/FPSHumanBones.h"
 #include "Character/FPSCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Weapons/FPSWeaponBase.h"
@@ -82,6 +83,11 @@ UFPSOperatorAnimInstance::UFPSOperatorAnimInstance()
 	DeathsLeft = { LyraAnim(TEXT("Actions/MM_Death_Left_01")) };
 	DeathsRight = { LyraAnim(TEXT("Actions/MM_Death_Right_01")) };
 
+	DivesFront = { LyraAnim(TEXT("Actions/MM_Dash_Forward")) };
+	DivesBack = { LyraAnim(TEXT("Actions/MM_Dash_Backward")) };
+	DivesLeft = { LyraAnim(TEXT("Actions/MM_Dash_Left")) };
+	DivesRight = { LyraAnim(TEXT("Actions/MM_Dash_Right")) };
+
 	// The order of EFPSSlideAnim.
 	SlideAnims = { SlideAnim(TEXT("Into_Sprint_Lfoot")), SlideAnim(TEXT("Into_Sprint_Rfoot")), SlideAnim(TEXT("Loop")),
 		SlideAnim(TEXT("Out_Moving_Run")), SlideAnim(TEXT("Out_Moving_Crouch")) };
@@ -111,7 +117,8 @@ void UFPSOperatorAnimInstance::NativeInitializeAnimation()
 		}
 	}
 	for (const TArray<TSoftObjectPtr<UAnimSequenceBase>>* Set : { &HitReactsFront, &HitReactsBack, &HitReactsLeft, &HitReactsRight,
-		&DeathsFront, &DeathsBack, &DeathsLeft, &DeathsRight, &SlideAnims })
+		&DeathsFront, &DeathsBack, &DeathsLeft, &DeathsRight, &SlideAnims,
+		&DivesFront, &DivesBack, &DivesLeft, &DivesRight })
 	{
 		for (const TSoftObjectPtr<UAnimSequenceBase>& Soft : *Set)
 		{
@@ -131,10 +138,20 @@ void UFPSOperatorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	}
 
 	// Remote players' pitch arrives through RemoteViewPitch inside GetBaseAimRotation.
-	const FRotator Delta = (Character->GetBaseAimRotation() - Character->GetActorRotation()).GetNormalized();
+	FRotator Delta = (Character->GetBaseAimRotation() - Character->GetActorRotation()).GetNormalized();
+	if (!BodyTilt.IsIdentity(0.001f))
+	{
+		// Head first through the air the arms reach up past the helmet to point ahead. Not FVector::Rotation(): that swings
+		// round to the back when the aim goes past straight up.
+		const FVector Aim = BodyTilt.UnrotateVector(Delta.Vector());
+		Delta.Pitch = FMath::RadiansToDegrees(FMath::Atan2(Aim.Z, FMath::Max(Aim.X, 0.0)));
+		Delta.Yaw = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Aim.Y, -1.0, 1.0)));
+	}
+	FlinchGoal = FMath::RInterpTo(FlinchGoal, FRotator::ZeroRotator, DeltaSeconds, 5.0f);
+	FlinchNow = FMath::RInterpTo(FlinchNow, FlinchGoal, DeltaSeconds, 25.0f);
 	const AFPSWeaponBase* Weapon = Character->GetCurrentWeapon();
 	// A shot throws the shoulders back and the arms up along with the gun. Only for the eyes: shots leave from the camera.
-	const FRotator Kick = Weapon ? Weapon->GetRecoilOffsetRot() * 0.6f : FRotator::ZeroRotator;
+	const FRotator Kick = (Weapon ? Weapon->GetRecoilOffsetRot() * 0.6f : FRotator::ZeroRotator) + FlinchNow;
 	AimPitch = FMath::Clamp(Delta.Pitch + Kick.Pitch, -MaxAimAngle, MaxAimAngle);
 	AimYaw = FMath::Clamp(Delta.Yaw + Kick.Yaw, -MaxAimAngle, MaxAimAngle);
 
@@ -159,7 +176,9 @@ void UFPSOperatorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	// Left hand on the foregrip for two-handed weapons, except while an action animates it.
 	const bool bHandFree = GetWorld() && GetWorld()->GetTimeSeconds() >= LeftHandBusyUntil;
-	const float IKTarget = (bArmed && !bUsePistolPose && bHandFree && WeaponLayerAlpha > 0.99f) ? 1.0f : 0.0f;
+	const bool bReaching = bHandFree && GetWorld()->GetTimeSeconds() < ReachUntil;
+	ReachAlpha = FMath::FInterpConstantTo(ReachAlpha, bReaching ? 1.0f : 0.0f, DeltaSeconds, 4.0f);
+	const float IKTarget = bReaching || (bArmed && !bUsePistolPose && bHandFree && WeaponLayerAlpha > 0.99f) ? 1.0f : 0.0f;
 	LeftHandIKAlpha = FMath::FInterpConstantTo(LeftHandIKAlpha, IKTarget, DeltaSeconds, LeftHandIKBlendSpeed);
 	if (Character->IsDead())
 	{
@@ -169,6 +188,22 @@ void UFPSOperatorAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		LeftHandIKLocation = Weapon->GetForegripWorldLocation() + Weapon->GetActorQuat().RotateVector(LeftWristFromForegrip);
 	}
+	if (ReachAlpha > 0.0f)
+	{
+		constexpr float ArmToWrist = 48.0f;  // not quite stretched
+		constexpr float WristToFingers = 14.0f;
+		const FVector Shoulder = Character->GetMesh()->GetSocketLocation(TEXT("upperarm_l"));
+		const FVector To = ReachPoint - Shoulder;
+		const FVector Wrist = Shoulder + To.GetSafeNormal() * FMath::Clamp(To.Size() - WristToFingers, 15.0f, ArmToWrist);
+		const bool bFromGun = bArmed && !bUsePistolPose;
+		LeftHandIKLocation = bFromGun ? FMath::Lerp(LeftHandIKLocation, Wrist, FMath::SmoothStep(0.0f, 1.0f, ReachAlpha)) : Wrist;
+	}
+}
+
+void UFPSOperatorAnimInstance::ReachFor(const FVector& Point, float Seconds)
+{
+	ReachPoint = Point;
+	ReachUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + Seconds : -1.0f;
 }
 
 bool UFPSOperatorAnimInstance::IsForeignMontagePlaying() const
@@ -177,7 +212,7 @@ bool UFPSOperatorAnimInstance::IsForeignMontagePlaying() const
 	for (const FAnimMontageInstance* Instance : MontageInstances)
 	{
 		const UAnimMontage* Montage = Instance ? Instance->Montage.Get() : nullptr;
-		if (Montage && Montage != SlideMontage.Get() && Instance->IsActive() && !Montage->IsValidSlot(UpperBodySlot) && !Montage->IsValidSlot(FullBodySlot))
+		if (Montage && Montage != MoveMontage.Get() && Instance->IsActive() && !Montage->IsValidSlot(UpperBodySlot) && !Montage->IsValidSlot(FullBodySlot))
 		{
 			return true;
 		}
@@ -305,24 +340,74 @@ float UFPSOperatorAnimInstance::PlaySlide(EFPSSlideAnim Piece)
 	{
 		return 0.0f;
 	}
-	UAnimMontage* Montage = PlayInSlot(Anim, LocomotionSlot, 0.12f, 0.2f, 1.0f, Piece == EFPSSlideAnim::Loop ? 20 : 1);
+	return PlayMove(Anim, 0.12f, 0.2f, 1.0f, Piece == EFPSSlideAnim::Loop ? 20 : 1, false) ? Anim->GetPlayLength() : 0.0f;
+}
+
+bool UFPSOperatorAnimInstance::PlayMove(UAnimSequenceBase* Anim, float BlendIn, float BlendOut, float Rate, int32 Loops, bool bHoldEnd)
+{
+	UAnimMontage* Montage = PlayInSlot(Anim, LocomotionSlot, BlendIn, BlendOut, Rate, Loops, bHoldEnd);
 	if (!Montage)
 	{
-		return 0.0f;
+		return false;
 	}
-	SlideMontage = Montage;
-	// The animations carry their own movement. The movement component decides how far a slide goes, on every PC the same.
+	MoveMontage = Montage;
+	// The animations carry their own movement. The movement component decides how far it goes, on every PC the same.
 	if (FAnimMontageInstance* Instance = GetActiveInstanceForMontage(Montage))
 	{
 		Instance->PushDisableRootMotion();
 	}
-	return Anim->GetPlayLength();
+	return true;
+}
+
+void UFPSOperatorAnimInstance::PlayDive(const FVector& WorldDirection, float Seconds)
+{
+	const AFPSCharacter* Character = OwnerCharacter.Get();
+	if (!Character)
+	{
+		return;
+	}
+	const TArray<TSoftObjectPtr<UAnimSequenceBase>>& Set = PickSide(*Character, -WorldDirection, DivesFront, DivesBack, DivesLeft, DivesRight);
+	if (UAnimSequenceBase* Anim = Set.IsEmpty() ? nullptr : Set[0].Get())
+	{
+		PlayMove(Anim, 0.1f, 0.3f, Anim->GetPlayLength() / FMath::Max(Seconds, 0.1f), 1, /*bHoldEnd=*/ true);
+	}
+}
+
+void UFPSOperatorAnimInstance::StopDive(float BlendOut)
+{
+	StopSlide(BlendOut);
+}
+
+void UFPSOperatorAnimInstance::Flinch(EFPSBodyDamageZone Zone)
+{
+	const float Side = FMath::RandBool() ? 1.0f : -1.0f;
+	switch (Zone)
+	{
+	case EFPSBodyDamageZone::Head:
+	case EFPSBodyDamageZone::Neck:
+		FlinchGoal = FRotator(38.0f, 22.0f * Side, 0.0f);
+		break;
+	case EFPSBodyDamageZone::UpperArms:
+	case EFPSBodyDamageZone::LowerArms:
+	case EFPSBodyDamageZone::Hands:
+		FlinchGoal = FRotator(-18.0f, 40.0f * Side, 0.0f);
+		break;
+	case EFPSBodyDamageZone::Thighs:
+	case EFPSBodyDamageZone::Calves:
+	case EFPSBodyDamageZone::Feet:
+		FlinchGoal = FRotator(-40.0f, 12.0f * Side, 0.0f);
+		break;
+	default:
+		FlinchGoal = FRotator(10.0f, 8.0f * Side, 0.0f);
+		break;
+	}
 }
 
 void UFPSOperatorAnimInstance::StopSlide(float BlendOut)
 {
-	if (const UAnimMontage* Montage = SlideMontage.Get())
+	if (const UAnimMontage* Montage = MoveMontage.Get())
 	{
 		Montage_Stop(BlendOut, Montage);
+		MoveMontage.Reset();
 	}
 }

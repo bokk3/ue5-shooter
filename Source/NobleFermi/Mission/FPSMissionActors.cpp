@@ -1,4 +1,5 @@
 #include "Mission/FPSMissionActors.h"
+#include "Mission/FPSMissionGameState.h"
 #include "Mission/FPSMissionSetPieces.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Character/FPSCharacter.h"
@@ -463,7 +464,7 @@ void AFPSMissionAtmosphere::UpdateHeat(float DeltaSeconds)
 		{
 			continue;
 		}
-		if (Person->IsPlayerControlled())
+		if (Person->IsPlayerControlled() && Person->IsLocallyControlled())
 		{
 			Warm *= 0.16f;  // you, right in front of the camera: just enough to look alive
 		}
@@ -514,9 +515,9 @@ void AFPSMissionAtmosphere::SetGraphics(bool bShadows, bool bVolumetricFog, bool
 		// The fog is there to show the lamps, fires and torches; lit by the whole sky it turns the night into milk.
 		Sky->SetVolumetricScatteringIntensity(0.10f);
 	}
-	if (const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0))
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
 	{
-		if (USpotLightComponent* Torch = FindObjectFast<USpotLightComponent>(const_cast<APawn*>(Pawn), TEXT("MissionFlashlight")))
+		if (USpotLightComponent* Torch = FindObjectFast<USpotLightComponent>(*It, TEXT("MissionFlashlight")))
 		{
 			Torch->SetCastShadows(bShadows);
 			Torch->SetVolumetricScatteringIntensity(2.0f);
@@ -576,7 +577,8 @@ void AFPSMissionAtmosphere::Tick(float DeltaSeconds)
 	UpdateStorm(View, DeltaSeconds);
 	ApplyMood(Current);
 
-	const bool bFight = CombatLevel >= 0.75f;
+	const AFPSMissionGameState* State = AFPSMissionGameState::Get(this);
+	const bool bFight = State && State->GetTension() >= 0.75f;
 	MusicTension = FMath::FInterpTo(MusicTension, bFight ? 0.15f : 0.55f, DeltaSeconds, 0.6f);
 	MusicCombat = FMath::FInterpTo(MusicCombat, bFight ? 0.75f : 0.0f, DeltaSeconds, bFight ? 2.0f : 0.35f);
 	auto SetVolume = [](UAudioComponent* Audio, float Volume)

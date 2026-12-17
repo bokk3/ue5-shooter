@@ -41,6 +41,9 @@ public:
 	/** A frag going off: fireball, light, sparks, smoke, soot on the ground, shock and sound. */
 	void Explosion(const FVector& Where);
 
+	/** Something very heavy lands: dust all around, sparks, shock and a bang, but no fire. Radius: half its length. */
+	void Crash(const FVector& Where, float Radius);
+
 	/** A flashbang going off, as seen from outside. Blinding is up to AFPSCharacter::Flash. */
 	void FlashBang(const FVector& Where);
 

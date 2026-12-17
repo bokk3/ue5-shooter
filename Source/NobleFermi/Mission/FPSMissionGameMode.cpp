@@ -1,21 +1,23 @@
 #include "Mission/FPSMissionGameMode.h"
+#include "Mission/FPSCampaignSave.h"
 #include "Mission/FPSGuardBrainComponent.h"
+#include "Mission/FPSGuardLampComponent.h"
 #include "Mission/FPSMissionActors.h"
 #include "Mission/FPSMissionSetPieces.h"
-#include "Mission/FPSCampaignSave.h"
+#include "Mission/FPSSniperLaserComponent.h"
+#include "Mission/FPSMissionGameState.h"
 #include "Mission/FPSMissionList.h"
+#include "Mission/FPSMissionPlayerComponent.h"
 #include "Mission/FPSMissionTravel.h"
-#include "Mission/FPSMissionWidget.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Character/FPSCharacter.h"
-#include "Character/FPSOperatorCameraComponent.h"
 #include "Character/FPSWearableComponent.h"
 #include "Combat/FPSEquipmentComponent.h"
 #include "Combat/FPSHealthComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -31,14 +33,16 @@
 #include "DynamicRHI.h"
 #include "RenderTimer.h"
 #include "RHIGlobals.h"
-#include "Multiplayer/FPSMultiplayerGameState.h"
-#include "Settings/FPSGraphicsOptions.h"
 #include "UnrealClient.h"
 #include "Weapons/FPSWeaponBase.h"
 
 namespace
 {
 	constexpr float GuardDamage = 15.0f;     // per round; the operator takes 200 (health + plates)
+	constexpr float RusherDamage = 55.0f;    // a shell, up close
+	constexpr float SniperDamage = 90.0f;    // two in a row and you are nearly down
+	constexpr float HeavyShield = 320.0f;
+	constexpr float HeavyHead = 0.45f;
 	constexpr float GuardShield = 30.0f;     // thin vests: a body burst or one headshot and a half
 	constexpr float BodyHearing = 900.0f;
 	constexpr float CorpseSeconds = 25.0f;
@@ -47,14 +51,14 @@ namespace
 	constexpr int32 MaxGrenades = FFPSLoadout::MaxThrowables;  // of each kind; a checkpoint gives one of each back, a body sometimes one
 	constexpr float LootGrenadeChance = 0.3f;
 	constexpr float LootRange = 170.0f;
-	constexpr float InteractRange = 260.0f;
-	constexpr float HealAfter = 5.0f;
-	constexpr float HealPerSecond = 14.0f;
+	constexpr float OverYourHead = 175.0f;   // water above your feet
+	constexpr float DrownDamage = 15.0f;     // every half second
 }
 
 AFPSMissionGameMode::AFPSMissionGameMode()
 {
 	RespawnDelaySeconds = 3.5f;
+	GameStateClass = AFPSMissionGameState::StaticClass();
 }
 
 void AFPSMissionGameMode::BeginPlay()
@@ -78,12 +82,7 @@ void AFPSMissionGameMode::BeginPlay()
 			Route = FoundRoute;
 		}
 	}
-	if (Atmosphere)
-	{
-		View.Title = Atmosphere->Title;
-		View.Subtitle = Atmosphere->Subtitle;
-	}
-	ApplyLaptopBaseline();
+	GetFacts()->Start();
 
 	Zones.Sort([](const AFPSMissionZone& A, const AFPSMissionZone& B) { return A.Index < B.Index; });
 
@@ -107,10 +106,14 @@ void AFPSMissionGameMode::BeginPlay()
 
 	int32 StartZone = 0;
 	FParse::Value(FCommandLine::Get(), TEXT("NFMissionZone="), StartZone);
-	EnterZone(FMath::Clamp(StartZone, 0, FMath::Max(0, Zones.Num() - 1)));
-	if (StartZone > 0)
+	const bool bContinued = UGameplayStatics::HasOption(OptionsString, FPSMissionTravel::ContinueOption) && ContinueFromSave();
+	if (!bContinued)
 	{
-		if (AFPSCharacter* Player = GetPlayer())
+		EnterZone(FMath::Clamp(StartZone, 0, FMath::Max(0, Zones.Num() - 1)));
+	}
+	if (StartZone > 0 || bContinued)
+	{
+		for (AFPSCharacter* Player : GetLivingPlayers())
 		{
 			if (const AActor* Start = ChoosePlayerStart(Player->GetController()))
 			{
@@ -121,24 +124,26 @@ void AFPSMissionGameMode::BeginPlay()
 	}
 }
 
-void AFPSMissionGameMode::ApplyLaptopBaseline()
+AFPSMissionGameState* AFPSMissionGameMode::GetFacts() const
 {
-	// Integrated graphics: the full-screen effects cost about 95 ms a frame on an Intel HD 520 whatever is in view, and this
-	// level is lit to do without them (contact shade is painted into the ground, the lights cast no shadows). 10 -> 55 fps.
-	// Not r.EyeAdaptationQuality 0: the engine then ignores the exposure too, and with it the moods and night vision.
-	if (UFPSGraphicsOptions::GetSystem().bIntegrated && !FParse::Param(FCommandLine::Get(), TEXT("NFFullQuality")))
-	{
-		for (const TCHAR* Setting : { TEXT("r.AntiAliasingMethod 1"), TEXT("r.ScreenPercentage 70"), TEXT("r.AmbientOcclusionLevels 0"),
-			TEXT("r.SSR.Quality 0"), TEXT("r.ReflectionMethod 0"), TEXT("r.SSGI.Enable 0"), TEXT("r.BloomQuality 1"), TEXT("r.LensFlareQuality 0"),
-			TEXT("r.Tonemapper.Quality 2"), TEXT("r.ShadowQuality 0") })
-		{
-			UKismetSystemLibrary::ExecuteConsoleCommand(GetWorld(), Setting);
-		}
-		UE_LOG(LogTemp, Log, TEXT("[Mission] %s: lean screen effects (-NFFullQuality keeps them)"), *GRHIAdapterName);
-	}
+	return GetGameState<AFPSMissionGameState>();
 }
 
-AFPSCharacter* AFPSMissionGameMode::GetPlayer() const
+TArray<AFPSCharacter*> AFPSMissionGameMode::GetLivingPlayers() const
+{
+	TArray<AFPSCharacter*> Players;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		AFPSCharacter* Player = It->IsValid() ? Cast<AFPSCharacter>((*It)->GetPawn()) : nullptr;
+		if (Player && !Player->IsDead())
+		{
+			Players.Add(Player);
+		}
+	}
+	return Players;
+}
+
+AFPSCharacter* AFPSMissionGameMode::GetTestPlayer() const
 {
 	return Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 }
@@ -183,57 +188,32 @@ void AFPSMissionGameMode::FinishRestartPlayer(AController* NewPlayer, const FRot
 {
 	Super::FinishRestartPlayer(NewPlayer, StartRotation);
 
-	AFPSCharacter* Player = NewPlayer ? Cast<AFPSCharacter>(NewPlayer->GetPawn()) : nullptr;
-	if (!Player || !NewPlayer->IsLocalPlayerController())
+	AFPSCharacter* Player = Cast<APlayerController>(NewPlayer) ? Cast<AFPSCharacter>(NewPlayer->GetPawn()) : nullptr;
+	if (!Player)
 	{
 		return;
 	}
 	Player->SetOperatorCamo(1);  // woodland
-	Player->UseLevelExposure();  // the moods and night vision set it
+	if (!Player->FindComponentByClass<UFPSMissionPlayerComponent>())
+	{
+		// The player's own keys, light, loadout and screen. Replicates, so the player's PC gets one too.
+		UFPSMissionPlayerComponent* Own = NewObject<UFPSMissionPlayerComponent>(Player, TEXT("MissionPlayer"));
+		Own->RegisterComponent();
+	}
 	UE_LOG(LogTemp, Log, TEXT("[Mission] player in at %s, zone %d, health %.0f, weapon %s"), *Player->GetActorLocation().ToCompactString(), CurrentZone,
 		Player->GetHealthComponent()->GetCurrentHealth(), *GetNameSafe(Player->GetCurrentWeapon()));
-	Player->InventoryComponent->UseLoadout(UFPSCampaignSave::Get().Loadout);
-	View.bPlayerDead = false;
-	LastHealth = 100.0f;
-	HealDelay = 0.0f;
 
-	// The light starts in front of the operator, so it doesn't light their own back.
-	Flashlight = NewObject<USpotLightComponent>(Player, TEXT("MissionFlashlight"));
-	Flashlight->SetupAttachment(Player->FollowCamera);
-	Flashlight->RegisterComponent();
-	Flashlight->SetRelativeLocation(FVector(Player->OperatorCamera->GetArmLength() + 40.0f, -20.0f, -15.0f));
-	Flashlight->SetIntensityUnits(ELightUnits::Unitless);
-	Flashlight->SetIntensity(9000.0f);
-	Flashlight->SetAttenuationRadius(2600.0f);
-	Flashlight->SetInnerConeAngle(10.0f);
-	Flashlight->SetOuterConeAngle(24.0f);
-	Flashlight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.85f));
-	Flashlight->SetCastShadows(UFPSGraphicsOptions::IsWanted(EFPSGraphicsOption::Shadows));
-	Flashlight->SetVisibility(bFlashlightOn);
-
-	if (Atmosphere)
+	// Everybody was down: the guards calm down again. With someone still fighting they go on.
+	const TArray<AFPSCharacter*> Living = GetLivingPlayers();
+	if (Living.Num() == 0 || (Living.Num() == 1 && Living[0] == Player))
 	{
-		Atmosphere->SnapNextFrame();
-	}
-	for (AFPSCharacter* Guard : Guards)
-	{
-		if (UFPSGuardBrainComponent* Brain = Guard ? Guard->FindComponentByClass<UFPSGuardBrainComponent>() : nullptr)
+		for (AFPSCharacter* Guard : Guards)
 		{
-			Brain->ResetToPost();
-		}
-	}
-	if (APlayerController* PC = Cast<APlayerController>(NewPlayer))
-	{
-		if (!Widget)
-		{
-			Widget = CreateWidget<UFPSMissionWidget>(PC, UFPSMissionWidget::StaticClass());
-			if (Widget)
+			if (UFPSGuardBrainComponent* Brain = Guard ? Guard->FindComponentByClass<UFPSGuardBrainComponent>() : nullptr)
 			{
-				Widget->AddToViewport(5);
+				Brain->ResetToPost();
 			}
 		}
-		// A dead operator's input stays disabled on the controller's pawn only; make sure the new one listens.
-		Player->EnableInput(PC);
 	}
 }
 
@@ -246,7 +226,8 @@ void AFPSMissionGameMode::RaiseEvent(FName Event)
 	int32 Spawns = 0;
 	for (const AFPSMissionGuardSpawn* Spawn : GuardSpawns)
 	{
-		if (Spawn && Spawn->SpawnEvent == Event)
+		if (Spawn && Spawn->SpawnEvent == Event && (Spawn->IfEvent.IsNone() || GetFacts()->HasHappened(Spawn->IfEvent))
+			&& (Spawn->UnlessEvent.IsNone() || !GetFacts()->HasHappened(Spawn->UnlessEvent)))
 		{
 			FPendingSpawn& Pending = PendingSpawns.AddDefaulted_GetRef();
 			Pending.Spawn = Spawn;
@@ -254,47 +235,48 @@ void AFPSMissionGameMode::RaiseEvent(FName Event)
 			++Spawns;
 		}
 	}
-	// Level pieces react through tags: "Remove:<Event>" (a gate opens) and "Show:<Event>" (a light comes on).
-	const FName RemoveTag(*FString::Printf(TEXT("Remove:%s"), *Event.ToString()));
-	const FName ShowTag(*FString::Printf(TEXT("Show:%s"), *Event.ToString()));
-	int32 Removed = 0;
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
-	{
-		if (It->ActorHasTag(RemoveTag))
-		{
-			It->Destroy();
-			++Removed;
-		}
-		else if (It->ActorHasTag(ShowTag))
-		{
-			It->SetActorHiddenInGame(false);
-			It->SetActorEnableCollision(true);
-		}
-		if (AFPSMissionSetPiece* Piece = Cast<AFPSMissionSetPiece>(*It))
-		{
-			Piece->Hear(Event);
-		}
-	}
-	if (Atmosphere)
-	{
-		Atmosphere->OnMissionEvent(Event);
-	}
-	UE_LOG(LogTemp, Log, TEXT("[Mission] event %s: %d guards on the way, %d level pieces removed"), *Event.ToString(), Spawns, Removed);
+	UE_LOG(LogTemp, Log, TEXT("[Mission] event %s: %d guards on the way"), *Event.ToString(), Spawns);
+	GetFacts()->RaiseEvent(Event);  // the rest happens on every PC
 }
 
-void AFPSMissionGameMode::SetObjective(const FString& Text)
+bool AFPSMissionGameMode::ContinueFromSave()
 {
-	if (!Text.IsEmpty() && View.Objective != Text)
+	const FFPSMissionInfo* Mission = FFPSMissionInfo::FindByWorld(GetWorld());
+	const FFPSMissionCheckpoint* Saved = Mission ? UFPSCampaignSave::Get().FindCheckpoint(Mission->Id) : nullptr;
+	if (!Saved || !FindZone(Saved->Zone))
 	{
-		View.Objective = Text;
-		View.ObjectiveAge = 0.0f;
+		return false;
 	}
+	const FFPSMissionCheckpoint From = *Saved;  // EnterZone writes the save again
+	AFPSMissionGameState* Facts = GetFacts();
+	Facts->Start(From.Seconds, From.Kills, From.Deaths);
+	for (const FName Event : From.Events)
+	{
+		Facts->RaiseEvent(Event, 3600.0f);  // long ago, and without its guards: those were dealt with
+	}
+	CurrentZone = From.Zone - 1;
+	UE_LOG(LogTemp, Log, TEXT("[Mission] goes on at zone %d after %.0fs"), From.Zone, From.Seconds);
+	EnterZone(From.Zone);
+	return true;
 }
 
-void AFPSMissionGameMode::ShowToast(const FString& Text)
+void AFPSMissionGameMode::SaveCheckpoint(const AFPSMissionZone& Zone) const
 {
-	View.Toast = Text;
-	View.ToastAge = 0.0f;
+	const FFPSMissionInfo* Mission = FFPSMissionInfo::FindByWorld(GetWorld());
+	if (!Mission || bTour || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const AFPSMissionGameState* Facts = GetFacts();
+	FFPSMissionCheckpoint Checkpoint;
+	Checkpoint.Mission = Mission->Id;
+	Checkpoint.Zone = Zone.Index;
+	Checkpoint.AreaName = Zone.AreaName;
+	Checkpoint.Seconds = Facts->GetElapsed();
+	Checkpoint.Kills = Facts->GetKills();
+	Checkpoint.Deaths = Facts->GetDeaths();
+	Checkpoint.Events = Facts->GetEventNames();
+	UFPSCampaignSave::Get().SaveCheckpoint(Checkpoint);
 }
 
 void AFPSMissionGameMode::EnterZone(int32 NewZone)
@@ -315,16 +297,15 @@ void AFPSMissionGameMode::EnterZone(int32 NewZone)
 	CurrentZone = NewZone;
 	bGoalDone = Zone->Goal == EFPSMissionGoal::None;
 	GoalTimer = 0.0f;
-	View.AreaName = Zone->AreaName;
-	View.AreaAge = 0.0f;
-	SetObjective(Zone->Objective);
+	FoundBefore = -1;
+	GetFacts()->EnterZone(NewZone);
 	if (NewZone > 0)
 	{
-		ShowToast(TEXT("CHECKPOINT  //  +1 FRAG  +1 FLASH"));
-		if (AFPSCharacter* Player = GetPlayer())
+		for (AFPSCharacter* Player : GetLivingPlayers())
 		{
 			Player->GetEquipmentComponent()->ResupplyEquipment(1, 1);
 		}
+		SaveCheckpoint(*Zone);  // before this zone's own event, which comes again with it
 	}
 	UE_LOG(LogTemp, Log, TEXT("[Mission] entered zone %d (%s) at %.1fs"), NewZone, *Zone->AreaName, GetWorld()->GetTimeSeconds());
 	RaiseEvent(FName(*FString::Printf(TEXT("Zone%d"), NewZone)));
@@ -343,6 +324,12 @@ void AFPSMissionGameMode::SpawnGuard(const AFPSMissionGuardSpawn* Spawn)
 	if (Guard->HealthComponent)
 	{
 		Guard->HealthComponent->MaxShield = GuardShield;
+		if (Spawn->bHeavy)
+		{
+			Guard->HealthComponent->MaxShield = HeavyShield;
+			Guard->HealthComponent->ShieldRegenRate = 0.0f;
+			Guard->HealthComponent->HeadshotScale = HeavyHead;
+		}
 	}
 	if (Guard->WearableComponent)
 	{
@@ -370,14 +357,34 @@ void AFPSMissionGameMode::SpawnGuard(const AFPSMissionGuardSpawn* Spawn)
 	UFPSGuardBrainComponent* Brain = NewObject<UFPSGuardBrainComponent>(Guard, TEXT("GuardBrain"));
 	Brain->RegisterComponent();
 	Brain->Setup(Spawn);
+	if (Spawn->bLamp)
+	{
+		UFPSGuardLampComponent* Lamp = NewObject<UFPSGuardLampComponent>(Guard, TEXT("GuardLamp_Component"));
+		Lamp->RegisterComponent();
+	}
+	if (Spawn->bSniper)
+	{
+		UFPSSniperLaserComponent* Laser = NewObject<UFPSSniperLaserComponent>(Guard, TEXT("SniperLaser"));
+		Laser->RegisterComponent();
+	}
 	if (Guard->InventoryComponent)
 	{
+		if (Spawn->bRusher || Spawn->bSniper || Spawn->bHeavy)
+		{
+			FFPSLoadout Own;
+			Own.Items = { FName(Spawn->bSniper ? TEXT("W03_Falcon50") : Spawn->bHeavy ? TEXT("W02_VK74") : TEXT("W04_Breacher12")), NAME_None, NAME_None, NAME_None, NAME_None, NAME_None };
+			Guard->InventoryComponent->UseLoadout(Own);
+		}
 		for (AFPSWeaponBase* Weapon : { Guard->InventoryComponent->GetPrimaryWeapon(), Guard->InventoryComponent->GetSecondaryWeapon(), Guard->InventoryComponent->GetSidearmWeapon() })
 		{
 			if (Weapon)
 			{
-				Weapon->BaseDamage = GuardDamage;
+				Weapon->BaseDamage = Spawn->bSniper ? SniperDamage : Spawn->bRusher ? RusherDamage : GuardDamage;
 				Weapon->bIsSuppressed = false;
+				if (Spawn->bSniper)
+				{
+					Weapon->BotSpread = 0.12f;
+				}
 			}
 		}
 	}
@@ -403,34 +410,36 @@ void AFPSMissionGameMode::HandleBotKilled(AFPSCharacter* DeadBot, AActor* Killer
 			}
 		}
 	}
-	++View.Kills;
+	AFPSMissionGameState* Facts = GetFacts();
+	Facts->AddKill();
 	FCorpse& Corpse = Corpses.AddDefaulted_GetRef();
 	Corpse.Body = DeadBot;
-	const AFPSCharacter* Player = GetPlayer();
+	const UFPSGuardBrainComponent* DeadBrain = DeadBot->FindComponentByClass<UFPSGuardBrainComponent>();
+	Corpse.bSniper = DeadBrain && DeadBrain->IsSniper();
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(KillerActor);
 	const FString Weapon = Player && Player->GetCurrentWeapon() ? Player->GetCurrentWeapon()->GetWeaponName().ToUpper() : FString();
 	OnKillfeedEvent.Broadcast(TEXT("YOU"), DeadBot->GetBotCallsign(), DeadBot->WasHitByBlast() ? FString(TEXT("M67 FRAG")) : Weapon, false);
-	UE_LOG(LogTemp, Log, TEXT("[Mission] %s down (%d kills, %d guards left)"), *DeadBot->GetBotCallsign(), View.Kills, Guards.Num());
+	UE_LOG(LogTemp, Log, TEXT("[Mission] %s down (%d kills, %d guards left)"), *DeadBot->GetBotCallsign(), Facts->GetKills(), Guards.Num());
 }
 
 void AFPSMissionGameMode::NotifyPlayerKilled(AController* Killer, AController* Victim, const FString& WeaponName, bool bIsHeadshot)
 {
-	++View.Deaths;
-	View.bPlayerDead = true;
-	GoalTimer = 0.0f;
-	UE_LOG(LogTemp, Log, TEXT("[Mission] player died (%d), back to checkpoint %d"), View.Deaths, CurrentZone);
+	AFPSMissionGameState* Facts = GetFacts();
+	Facts->AddDeath();
+	if (GetLivingPlayers().Num() == 0)
+	{
+		GoalTimer = 0.0f;
+		Facts->SetGoalClock(0.0f, false);
+	}
+	UE_LOG(LogTemp, Log, TEXT("[Mission] player died (%d), back to checkpoint %d"), Facts->GetDeaths(), CurrentZone);
 	Super::NotifyPlayerKilled(Killer, Victim, WeaponName, bIsHeadshot);
 }
 
 void AFPSMissionGameMode::Win()
 {
-	View.bWon = true;
-	View.WonAge = 0.0f;
-	View.HoldRemaining = -1.0f;
-	UE_LOG(LogTemp, Log, TEXT("[Mission] MISSION COMPLETE in %.0fs, %d kills, %d deaths"), View.ElapsedSeconds, View.Kills, View.Deaths);
-	if (const FFPSMissionInfo* Mission = FFPSMissionInfo::FindByWorld(GetWorld()))
-	{
-		UFPSCampaignSave::Get().RecordWin(Mission->Id, View.ElapsedSeconds, View.Deaths);
-	}
+	AFPSMissionGameState* Facts = GetFacts();
+	Facts->Win();
+	UE_LOG(LogTemp, Log, TEXT("[Mission] MISSION COMPLETE in %.0fs, %d kills, %d deaths"), Facts->GetElapsed(), Facts->GetKills(), Facts->GetDeaths());
 	for (AFPSCharacter* Guard : Guards)
 	{
 		if (Guard)
@@ -442,33 +451,16 @@ void AFPSMissionGameMode::Win()
 			}
 		}
 	}
-	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
-	{
-		PC->SetIgnoreMoveInput(true);
-	}
 }
 
 void AFPSMissionGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	View.AreaAge += DeltaSeconds;
-	View.ObjectiveAge += DeltaSeconds;
-	View.ToastAge += DeltaSeconds;
-	View.MissionAge += DeltaSeconds;
-	if (View.bWon)
-	{
-		View.WonAge += DeltaSeconds;
-	}
-	else
-	{
-		View.ElapsedSeconds += DeltaSeconds;
-	}
-
 	UpdateGuards(DeltaSeconds);
-	UpdatePlayer(DeltaSeconds);
-	if (!View.bWon)
+	if (!GetFacts()->HasWon())
 	{
+		UpdatePlayers(DeltaSeconds);
 		UpdateGoal(DeltaSeconds);
 	}
 	if (bTour)
@@ -516,14 +508,9 @@ void AFPSMissionGameMode::UpdateGuards(float DeltaSeconds)
 			bFight |= Brain->GetState() == EFPSGuardState::Combat;
 		}
 	}
-	View.Detection = Detection;
-	View.bInFight = bFight;
-	if (Atmosphere)
-	{
-		Atmosphere->CombatLevel = bFight && !View.bWon ? 1.0f : Detection * 0.7f;
-	}
+	GetFacts()->SetAlarm(Detection, bFight);
 
-	AFPSCharacter* Player = GetPlayer();
+	const TArray<AFPSCharacter*> Players = GetLivingPlayers();
 	for (int32 Index = Corpses.Num() - 1; Index >= 0; --Index)
 	{
 		FCorpse& Corpse = Corpses[Index];
@@ -535,8 +522,39 @@ void AFPSMissionGameMode::UpdateGuards(float DeltaSeconds)
 			continue;
 		}
 		const FVector BodyLocation = Body->GetMesh() ? Body->GetMesh()->GetBoneLocation(TEXT("pelvis")) : Body->GetActorLocation();
-		if (!Corpse.bLooted && Player && !Player->IsDead() && FVector::Dist(BodyLocation, Player->GetActorLocation()) < LootRange)
+		for (AFPSCharacter* Player : Players)
 		{
+			if (Corpse.bLooted || FVector::Dist(BodyLocation, Player->GetActorLocation()) > LootRange)
+			{
+				continue;
+			}
+			if (Corpse.bSniper && Player->InventoryComponent && !GetFacts()->HasHappened(AFPSMissionGameState::SniperRifleEvent))
+			{
+				Corpse.bLooted = true;
+				RaiseEvent(AFPSMissionGameState::SniperRifleEvent);
+				Player->InventoryComponent->UseLoadout(GetFacts()->GetLoadout());
+				if (UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>())
+				{
+					Own->ShowToast(TEXT("YOU TOOK HIS FALCON-50"));
+				}
+				continue;
+			}
+			const FFPSMissionInfo* Mission = FFPSMissionInfo::FindByWorld(GetWorld());
+			if (Mission && Mission->FirstFind && Player->InventoryComponent && !Player->InventoryComponent->GetPrimaryWeapon())
+			{
+				// You started with a pistol: this is your rifle from now on, also after a checkpoint.
+				Corpse.bLooted = true;
+				if (!GetFacts()->HasHappened(AFPSMissionGameState::ArmedEvent))
+				{
+					RaiseEvent(AFPSMissionGameState::ArmedEvent);
+				}
+				Player->InventoryComponent->UseLoadout(GetFacts()->GetLoadout());
+				if (UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>())
+				{
+					Own->ShowToast(TEXT("YOU TOOK HIS RIFLE  //  IT IS LOUD"));
+				}
+				continue;
+			}
 			if (AFPSWeaponBase* Weapon = Player->GetCurrentWeapon(); Weapon && Weapon->AddReserveAmmo(LootAmmo))
 			{
 				Corpse.bLooted = true;
@@ -551,7 +569,10 @@ void AFPSMissionGameMode::UpdateGuards(float DeltaSeconds)
 						Found += bFrag ? TEXT("  +1 FRAG") : TEXT("  +1 FLASH");
 					}
 				}
-				ShowToast(Found);
+				if (UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>())
+				{
+					Own->ShowToast(Found);
+				}
 			}
 		}
 		if (Corpse.Age > CorpseSeconds || Index < Corpses.Num() - MaxBodies)
@@ -566,89 +587,34 @@ void AFPSMissionGameMode::UpdateGuards(float DeltaSeconds)
 	}
 }
 
-void AFPSMissionGameMode::UpdatePlayer(float DeltaSeconds)
+void AFPSMissionGameMode::UpdatePlayers(float DeltaSeconds)
 {
-	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
-	AFPSCharacter* Player = GetPlayer();
-	if (!PC || !Player || Player->IsDead())
+	const double Time = GetWorld()->GetTimeSeconds();
+	const bool bHalfSecond = FMath::FloorToInt(Time * 2.0) != FMath::FloorToInt((Time - DeltaSeconds) * 2.0);
+	for (AFPSCharacter* Player : GetLivingPlayers())
 	{
-		return;
-	}
-
-	if (View.bWon)
-	{
-		if (PC->WasInputKeyJustPressed(EKeys::Enter))
+		const FVector Feet = Player->GetActorLocation() - FVector(0.0f, 0.0f, Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		if (bHalfSecond && AFPSMissionWater::DepthAt(GetWorld(), Feet) > OverYourHead)
 		{
-			FPSMissionTravel::Restart(this);
-		}
-		else if (PC->WasInputKeyJustPressed(EKeys::BackSpace))
-		{
-			FPSMissionTravel::OpenMenu(this);
-		}
-		return;
-	}
-
-	if (PC->WasInputKeyJustPressed(EKeys::F))
-	{
-		bFlashlightOn = !bFlashlightOn;
-	}
-	if (PC->WasInputKeyJustPressed(EKeys::N) && Atmosphere)
-	{
-		Atmosphere->SetNightVision(!Atmosphere->IsNightVisionOn());
-	}
-	if (Flashlight)
-	{
-		Flashlight->SetVisibility(bFlashlightOn);
-		Flashlight->SetRelativeLocation(FVector(Player->OperatorCamera->GetArmLength() + 40.0f, -20.0f, -15.0f));
-		if (Atmosphere)
-		{
-			Flashlight->SetIntensity(Atmosphere->FlashlightIntensity);
-		}
-	}
-	UFPSGuardBrainComponent::bPlayerLightOn = bFlashlightOn;
-
-	View.UsePrompt.Reset();
-	if (View.GoalProgress < 0.0f)  // a goal in reach has the [E] key
-	{
-		if (AFPSMissionDoor* Door = AFPSMissionDoor::FindUsable(GetWorld(), Player->GetActorLocation(), PC->GetControlRotation().Vector()))
-		{
-			View.UsePrompt = Door->GetPrompt();
-			if (PC->WasInputKeyJustPressed(EKeys::E))
+			Player->GetHealthComponent()->ApplyDamage(DrownDamage, nullptr, FHitResult());
+			if (Player->IsDead())
 			{
-				Door->Use();
+				continue;
 			}
 		}
-	}
-
-	// The rifle is suppressed, so the jungle can be cleared quietly; the other weapons wake everyone up.
-	if (AFPSWeaponBase* Rifle = Player->InventoryComponent ? Player->InventoryComponent->GetPrimaryWeapon() : nullptr)
-	{
-		Rifle->bIsSuppressed = true;
-	}
-
-	// Plates recharge by themselves; in a mission health does too, after a few quiet seconds.
-	if (UFPSHealthComponent* Health = Player->GetHealthComponent())
-	{
-		const float Total = Health->GetCurrentHealth() + Health->GetCurrentShield();
-		HealDelay = Total < LastHealth - 0.5f ? HealAfter : FMath::Max(0.0f, HealDelay - DeltaSeconds);
-		if (HealDelay <= 0.0f && Health->GetCurrentHealth() < Health->MaxHealth)
+		// A fall out of the level ends at the checkpoint instead of nowhere.
+		if (Player->GetActorLocation().Z < -900.0f)
 		{
-			Health->Heal(HealPerSecond * DeltaSeconds);
+			if (const AActor* Start = ChoosePlayerStart(Player->GetController()))
+			{
+				Player->TeleportTo(Start->GetActorLocation(), Start->GetActorRotation());
+			}
 		}
-		LastHealth = Health->GetCurrentHealth() + Health->GetCurrentShield();
-	}
-
-	// A fall out of the level ends at the checkpoint instead of nowhere.
-	if (Player->GetActorLocation().Z < -900.0f)
-	{
-		if (const AActor* Start = ChoosePlayerStart(PC))
+		if (!bGoalDone)
 		{
-			Player->TeleportTo(Start->GetActorLocation(), Start->GetActorRotation());
+			continue;
 		}
-	}
-
-	if (bGoalDone)
-	{
+		// The first one to arrive starts the next leg, for everybody.
 		for (int32 Index = Zones.Num() - 1; Index > 0; --Index)
 		{
 			const AFPSMissionZone* Zone = Zones[Index];
@@ -664,65 +630,74 @@ void AFPSMissionGameMode::UpdatePlayer(float DeltaSeconds)
 void AFPSMissionGameMode::UpdateGoal(float DeltaSeconds)
 {
 	const AFPSMissionZone* Zone = FindZone(CurrentZone);
-	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
-	const AFPSCharacter* Player = GetPlayer();
-	View.GoalProgress = -1.0f;
-	View.HoldRemaining = -1.0f;
-	View.bHoldPaused = false;
-	if (!Zone || !PC || !Player)
+	if (!Zone || bGoalDone)
 	{
 		return;
 	}
-
-	if (!bGoalDone)
+	AFPSMissionGameState* Facts = GetFacts();
+	bool bWorking = false;
+	bool bCollected = false;
+	if (Zone->Goal == EFPSMissionGoal::Collect)
 	{
-		View.bHasMarker = true;
-		View.bMarkerIsGoal = true;
-		View.Marker = Zone->GoalPoint;
-		const bool bAlive = !Player->IsDead();
-		if (Zone->Goal == EFPSMissionGoal::Interact)
+		int32 Found = 0;
+		const int32 Total = AFPSMissionFind::Count(GetWorld(), Zone->Index, Found);
+		bCollected = Found == Total;
+		if (FoundBefore >= 0 && Found > FoundBefore)
 		{
-			if (bAlive && FVector::Dist(Player->GetActorLocation(), Zone->GoalPoint) < InteractRange)
+			for (TActorIterator<AFPSMissionFind> It(GetWorld()); It; ++It)
 			{
-				const bool bHolding = PC->IsInputKeyDown(EKeys::E) || bAutoPlay;
-				GoalTimer = bHolding ? GoalTimer + DeltaSeconds : 0.0f;
-				View.GoalPrompt = Zone->GoalPrompt;
-				View.GoalProgress = FMath::Clamp(GoalTimer / FMath::Max(0.1f, Zone->GoalSeconds), 0.0f, 1.0f);
+				if (It->Zone != Zone->Index || !It->IsTarget() || !It->IsFound() || AnnouncedTargets.Contains(*It))
+				{
+					continue;
+				}
+				AnnouncedTargets.Add(*It);
+				for (const AFPSCharacter* Player : GetLivingPlayers())
+				{
+					if (UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>())
+					{
+						Own->ShowToast(FString::Printf(TEXT("%s  //  %d/%d"), *It->Label, Found, Total));
+					}
+				}
 			}
-			else
+			if (!bCollected)
 			{
-				GoalTimer = 0.0f;
-			}
-		}
-		else if (Zone->Goal == EFPSMissionGoal::HoldOut)
-		{
-			const bool bInside = bAlive && Zone->Contains(Player->GetActorLocation(), 1.25f);
-			GoalTimer += bInside ? DeltaSeconds : 0.0f;
-			View.bHoldPaused = !bInside;
-			View.GoalPrompt = Zone->GoalPrompt;
-			View.StayText = Zone->StayText;
-			View.HoldRemaining = FMath::Max(0.0f, Zone->GoalSeconds - GoalTimer);
-		}
-		if (GoalTimer >= Zone->GoalSeconds)
-		{
-			bGoalDone = true;
-			UE_LOG(LogTemp, Log, TEXT("[Mission] goal of zone %d done"), Zone->Index);
-			SetObjective(Zone->ObjectiveAfterGoal);
-			RaiseEvent(Zone->DoneEvent);
-			if (!FindZone(Zone->Index + 1))
-			{
-				Win();
+				SaveCheckpoint(*Zone);
 			}
 		}
+		FoundBefore = Found;
+	}
+	for (const AFPSCharacter* Player : GetLivingPlayers())
+	{
+		if (Zone->Goal == EFPSMissionGoal::HoldOut)
+		{
+			bWorking |= Zone->Contains(Player->GetActorLocation(), 1.25f);
+		}
+		else if (Facts->IsGoalInReach(Player))
+		{
+			UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>();
+			bWorking |= Own && Own->IsUsing();
+		}
+	}
+	if (bWorking)
+	{
+		GoalTimer += DeltaSeconds;
+	}
+	else if (Zone->Goal == EFPSMissionGoal::Interact)
+	{
+		GoalTimer = 0.0f;  // let go: start again. A hold-out only waits.
+	}
+	if (Zone->Goal == EFPSMissionGoal::Collect ? !bCollected : GoalTimer < Zone->GoalSeconds)
+	{
+		Facts->SetGoalClock(GoalTimer, bWorking);
 		return;
 	}
-
-	const AFPSMissionZone* Next = FindZone(CurrentZone + 1);
-	View.bHasMarker = Next != nullptr;
-	View.bMarkerIsGoal = false;
-	if (Next)
+	bGoalDone = true;
+	Facts->FinishGoal();
+	UE_LOG(LogTemp, Log, TEXT("[Mission] goal of zone %d done"), Zone->Index);
+	RaiseEvent(Zone->DoneEvent);
+	if (!FindZone(Zone->Index + 1))
 	{
-		View.Marker = Next->GetActorLocation() + FVector(0.0f, 0.0f, 120.0f);
+		Win();
 	}
 }
 
@@ -869,7 +844,18 @@ void AFPSMissionGameMode::TickTour(float DeltaSeconds)
 void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 {
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
-	AFPSCharacter* Player = GetPlayer();
+	AFPSCharacter* Player = GetTestPlayer();
+	const FFPSMissionView View = GetFacts()->GetView(PC);
+	if (UFPSMissionPlayerComponent* Own = Player ? Player->FindComponentByClass<UFPSMissionPlayerComponent>() : nullptr)
+	{
+		AFPSMissionFind* Find = Player->IsDead() ? nullptr : AFPSMissionFind::FindUsable(GetWorld(), Player->GetActorLocation(), FVector::ZeroVector);
+		const bool bTarget = Find && Find->IsTarget();
+		Own->bAutoUse = GetFacts()->IsGoalInReach(Player) || bTarget;
+		if (Find && !bTarget)
+		{
+			Own->Take(*Find);
+		}
+	}
 	TestTimer += DeltaSeconds;
 	ShotTimer -= DeltaSeconds;
 	if (View.bWon)
@@ -1038,7 +1024,7 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 	// Wait at a goal; otherwise walk the route, but never past the zone a goal holds us in.
 	const AFPSMissionZone* Zone = FindZone(CurrentZone);
 	FVector Goal;
-	if (!bGoalDone && Zone && FVector::Dist2D(Here, Zone->GoalPoint) < 900.0f)
+	if (!bGoalDone && Zone && Zone->Goal != EFPSMissionGoal::Collect && FVector::Dist2D(Here, Zone->GoalPoint) < 900.0f)
 	{
 		Goal = Zone->GoalPoint;
 		if (FVector::Dist2D(Here, Goal) < 170.0f)
@@ -1064,6 +1050,34 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 			}
 		}
 		Goal = Route->Points[RouteIndex];
+		// A part that we still need and can see comes first.
+		float Nearest = !bGoalDone && Zone && Zone->Goal == EFPSMissionGoal::Collect ? 700.0f : 0.0f;
+		for (TActorIterator<AFPSMissionFind> It(GetWorld()); It && Nearest > 0.0f; ++It)
+		{
+			if (It->Zone == Zone->Index && It->IsStaying())
+			{
+				Goal = It->GetActorLocation();
+				if (FVector::Dist2D(Here, Goal) < 200.0f)
+				{
+					StuckTimer = 0.0f;
+					return;  // wait here until it is done
+				}
+				break;
+			}
+			const float Distance = FVector::Dist(It->GetMiddle(), Here);
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(MissionPlayFind), false, Player);
+			Params.AddIgnoredActor(*It);
+			if (It->Zone == Zone->Index && !It->IsFound() && Distance < Nearest && !GetWorld()->LineTraceTestByChannel(Here, It->GetMiddle(), ECC_Visibility, Params))
+			{
+				Nearest = Distance;
+				Goal = It->GetMiddle();
+				if (It->IsTarget() && Distance < 190.0f)
+				{
+					StuckTimer = 0.0f;
+					return;  // hands on it
+				}
+			}
+		}
 	}
 
 	const FVector Direction = (Goal - Here).GetSafeNormal2D();
@@ -1084,7 +1098,10 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[MissionPlay] STUCK at %s on the way to route point %d %s, skipping ahead"), *Here.ToCompactString(), RouteIndex, *Goal.ToCompactString());
 		FScreenshotRequest::RequestScreenshot(FPaths::Combine(MissionShotDir(), FString::Printf(TEXT("Stuck_%02d.png"), RouteIndex)), true, false);
-		Player->TeleportTo(Goal + FVector(0.0f, 0.0f, 120.0f), Player->GetActorRotation());
+		if (!Player->TeleportTo(Goal + FVector(0.0f, 0.0f, 120.0f), Player->GetActorRotation()) && Route && RouteIndex < Route->Points.Num() - 1)
+		{
+			++RouteIndex;  // something stands on that point: go for the next one
+		}
 		StuckTimer = 0.0f;
 	}
 }

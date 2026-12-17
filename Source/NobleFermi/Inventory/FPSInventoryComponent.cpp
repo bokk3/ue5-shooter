@@ -104,7 +104,8 @@ void UFPSInventoryComponent::OnRep_Loadout()
 	}
 	UE_LOG(LogTemp, Log, TEXT("[Loadout] %s carries%s"), *GetOwner()->GetName(), *Names);
 
-	if (GetBlade() && !GetOwner()->FindComponentByClass<UFPSMeleeComponent>())
+	// Also without a blade: then X hits with the gun.
+	if (!GetOwner()->FindComponentByClass<UFPSMeleeComponent>())
 	{
 		// Made on every PC under the same name, so that its calls find each other.
 		UFPSMeleeComponent* Melee = NewObject<UFPSMeleeComponent>(GetOwner(), TEXT("Melee"));

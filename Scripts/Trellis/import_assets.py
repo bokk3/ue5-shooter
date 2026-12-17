@@ -116,6 +116,7 @@ def main():
             failed.append(name)
             unreal.log_error(f"[Trellis] {name} failed: {e}")
     log(f"[Trellis] TRELLIS_DONE imported {done}, failed {len(failed)}: {failed}")
+    log("[Trellis] done")  # run_ue_python.ps1 waits for this
 
 
 main()

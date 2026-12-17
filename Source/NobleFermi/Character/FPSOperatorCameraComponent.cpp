@@ -1,5 +1,6 @@
 #include "Character/FPSOperatorCameraComponent.h"
 #include "Character/FPSCharacter.h"
+#include "Character/FPSDiveComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/LocalPlayer.h"
@@ -170,7 +171,7 @@ void UFPSOperatorCameraComponent::FollowBody()
 FFPSCameraFraming UFPSOperatorCameraComponent::WantedFraming(const AFPSCharacter& Char, bool bAiming, float& OutSprint) const
 {
 	OutSprint = 0.0f;
-	if (Char.bIsCrouched)
+	if (Char.bIsCrouched || (Char.DiveComponent && Char.DiveComponent->IsDiving()))
 	{
 		return bAiming ? CrouchAiming : Crouching;
 	}

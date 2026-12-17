@@ -38,6 +38,9 @@ spec("Mag_VK74_30", "held", ("H", 21), fwd="-Z")
 spec("Mag_Falcon50_5", "held", ("H", 15), fwd="+Z", note="three magazines side by side, not one box magazine")
 spec("Mag_Apex9_30", "held", ("H", 22), fwd="-X")
 spec("Mag_Spectre45_8", "held", ("H", 13), fwd="+X")
+# Made by fit_guns.py out of the guns above, so clean_assets.py reports them as missing: that is fine.
+for _name in ("VK74_Magazine", "Falcon50_Magazine", "Breacher12_Magazine", "Apex9_Magazine"):
+    spec(_name, "held", ("H", 0), note="cut off the gun by fit_guns.py")
 spec("ShotgunShell_12ga", "held", ("H", 7))
 spec("Sheath_Machete", "held", ("H", 60))
 spec("Sheath_Knife", "held", ("H", 30))
@@ -201,76 +204,87 @@ REJECTED = {
     "Container_Open": "a short box with doors on its long side; the regenerate timed out at 30 min",
 }
 
+# 09 Cargo ship (mission two)
+spec("Boat_BoardingRIB", "big", ("L", 750), fwd="+Z")
+spec("Deck_Searchlight", "prop", ("H", 95), fwd="+Z")
+spec("Deck_Bollards", "prop", ("H", 75), fwd="+Z")
+spec("Container20_Reefer", "big", ("H", 259), fwd="+X", note="came out half as long as a real one: a 10-foot box")
+spec("Container20_Tank", "big", ("H", 259), fwd="+X", note="not a tank but a small steel box container")
+spec("Deck_Crane", "big", ("H", 1400), fwd="+X")
+spec("Deck_RadarBar", "prop", ("M", 240), fwd="+Z", note="a dish")
+spec("Deck_SatDome", "prop", ("H", 170), fwd="+Z")
+spec("Deck_VentCowl", "prop", ("H", 190), fwd="+X")
+spec("Deck_LifeRaft", "prop", ("M", 300), fwd="+X", note="an open raft, not the white barrel")
+spec("Ship_WatertightDoor", "prop", ("H", 190), fwd="+Z", note="with its frame, so it is thick: flatten it when it is the leaf of a door")
+spec("Ship_BulkheadLight", "prop", ("H", 28), fwd="+Z")
+spec("Ship_AlarmBeacon", "prop", ("H", 22), fwd="+Z")
+spec("Ship_LifeRing", "prop", ("M", 75), fwd="+Z")
+spec("Ship_Extinguisher", "prop", ("H", 60), fwd="+Z")
+spec("Ship_HoseReel", "prop", ("H", 80), fwd="+Z")
+spec("Ship_Porthole", "prop", ("M", 50), fwd="+Z")
+spec("Ship_PAHorn", "prop", ("M", 35), fwd="+Z")
+spec("Ship_DeckHatch", "prop", ("M", 95), fwd="+Z")
+spec("Crew_BunkBed", "prop", ("H", 180), fwd="+Z")
+spec("Crew_MessTable", "prop", ("M", 230), fwd="+X")
+spec("Crew_Stove", "prop", ("H", 110), fwd="+Z")
+spec("Crew_Fridge", "prop", ("H", 190), fwd="+Z")
+spec("Crew_CRTTV", "prop", ("M", 55), fwd="+Z")
+spec("Crew_Oilskin", "prop", ("H", 110), fwd="+Z")
+spec("Crew_WallShrine", "prop", ("H", 60), fwd="+Z")
+spec("Crew_CoffeePot", "prop", ("H", 22), fwd="+X")
+spec("Crew_DuffelBag", "prop", ("M", 80), fwd="+Z")
+spec("Bridge_Helm", "prop", ("H", 120), fwd="-Z", note="the wheel is on the front: you stand at its +X")
+spec("Bridge_Console", "prop", ("M", 240), fwd="+Z")
+spec("Bridge_Radar", "prop", ("H", 135), fwd="-Z")
+spec("Bridge_Telegraph", "prop", ("H", 115), fwd="+Z")
+spec("Bridge_CaptainChair", "prop", ("H", 140), fwd="+Z")
+spec("Bridge_ChartTable", "prop", ("M", 150), fwd="+Z")
+spec("Bridge_VHFRadio", "prop", ("M", 30), fwd="+Z")
+spec("Engine_MainDiesel", "big", ("L", 750), fwd="+Z")
+spec("Engine_ControlDesk", "prop", ("M", 200), fwd="+Z")
+spec("Engine_Boiler", "big", ("L", 380), fwd="+X")
+spec("Engine_ValveWheel", "prop", ("M", 60), fwd="+Z")
+spec("Engine_BreakerSwitch", "prop", ("H", 60), fwd="+Z")
+spec("Engine_PipeManifold", "prop", ("M", 180), fwd="+Z")
+spec("Engine_FuelPump", "prop", ("M", 120), fwd="+Z")
+spec("Engine_GaugePanel", "prop", ("M", 90), fwd="+Z")
+spec("Engine_ShaftBearing", "prop", ("H", 130), fwd="+Z")
+spec("Hold_WoodCrate", "prop", ("M", 180), fwd="+X")
+spec("Hold_ContainmentPod", "big", ("H", 320), fwd="+Z")
+spec("Hold_FermiCore", "prop", ("M", 60), fwd="+Z")
+spec("Hold_CoreCradle", "prop", ("M", 170), fwd="+Z", note="a flat dish")
+spec("Hold_LabTerminal", "prop", ("H", 130), fwd="+Z")
+spec("Hold_CryoUnit", "prop", ("H", 210), fwd="+Z")
+spec("Hold_CoveredCar", "big", ("L", 440), fwd="+X")
+spec("Hold_CoffeeSack", "prop", ("M", 75), fwd="+Z")
+spec("Hold_HazmatSuit", "prop", ("H", 180), fwd="+Z")
+spec("Escape_Lifeboat", "big", ("L", 850), fwd="+Z")
+spec("Escape_LifeVest", "prop", ("M", 75), fwd="+Z", note="a raincoat with stripes")
+spec("Gear_WatchCap", "held", ("L", 25), fwd="+Z")
+spec("Gear_HardHat", "held", ("L", 29), fwd="+Z")
+
+# 10 Wild coast (mission three)
+spec("Coast_LifeboatWreck", "big", ("L", 850), fwd="+X")
+spec("Coast_TrawlerWreck", "big", ("L", 1800), fwd="+X")
+spec("Coast_RowBoat", "big", ("L", 380), fwd="pca_h:+X")
+spec("Coast_OutboardMotor", "prop", ("H", 130))
+spec("Coast_IceChest", "prop", ("M", 110))
+spec("Coast_LighthouseLamp", "prop", ("H", 130))
+spec("Coast_FishingHut", "big", ("H", 340))
+spec("Coast_Buggy", "big", ("L", 340))
+spec("Coast_PatrolTruck", "big", ("L", 500))
+spec("Gear_ManpackRadio", "held", ("H", 45))
+spec("Coast_SeaRock", "prop", ("H", 260))
+spec("Coast_RockSlab", "prop", ("M", 320))
+spec("Coast_Bunker", "big", ("L", 520))
+
 # Missions two to eight (Docs/MISSION_2_ASSETS.md, MISSIONS_3_TO_5_ASSETS.md, MISSIONS_6_TO_8_ASSETS.md): kind and real size.
 # Nothing reads this: once a model has been rendered and checked, turn its row into a spec() above with the facing the
 # render shows, and delete it here.
 PLANNED = {
-    "Boat_BoardingRIB": ("big", ("L", 750)),
-    "Ship_WatertightDoor": ("prop", ("H", 190)),
-    "Ship_BulkheadLight": ("prop", ("M", 28)),
-    "Ship_AlarmBeacon": ("prop", ("H", 22)),
-    "Deck_Searchlight": ("prop", ("H", 95)),
     "Deck_MooringWinch": ("prop", ("M", 260)),
-    "Deck_Bollards": ("prop", ("H", 75)),
-    "Container20_Reefer": ("big", ("L", 606)),
-    "Crew_BunkBed": ("prop", ("H", 180)),
-    "Crew_MessTable": ("prop", ("M", 200)),
-    "Bridge_Helm": ("prop", ("H", 120)),
-    "Bridge_Console": ("prop", ("M", 240)),
-    "Bridge_Radar": ("prop", ("H", 135)),
-    "Engine_MainDiesel": ("big", ("L", 750)),
-    "Engine_ControlDesk": ("prop", ("M", 200)),
-    "Engine_Boiler": ("big", ("L", 380)),
-    "Engine_ValveWheel": ("prop", ("M", 45)),
-    "Engine_BreakerSwitch": ("prop", ("H", 60)),
-    "Hold_WoodCrate": ("prop", ("M", 180)),
-    "Hold_ContainmentPod": ("big", ("H", 320)),
-    "Hold_FermiCore": ("prop", ("M", 60)),
-    "Hold_CoreCradle": ("prop", ("H", 120)),
-    "Escape_Lifeboat": ("big", ("L", 850)),
-    "Container20_Tank": ("big", ("L", 606)),
-    "Deck_Crane": ("big", ("H", 1400)),
-    "Deck_RadarBar": ("prop", ("M", 240)),
-    "Deck_SatDome": ("prop", ("H", 170)),
-    "Deck_VentCowl": ("prop", ("H", 190)),
-    "Deck_LifeRaft": ("prop", ("M", 140)),
-    "Ship_LifeRing": ("prop", ("M", 75)),
-    "Ship_Extinguisher": ("prop", ("H", 60)),
-    "Ship_HoseReel": ("prop", ("H", 80)),
-    "Ship_Porthole": ("prop", ("M", 50)),
-    "Ship_PAHorn": ("prop", ("M", 35)),
-    "Ship_DeckHatch": ("prop", ("M", 95)),
-    "Crew_Stove": ("prop", ("H", 110)),
-    "Crew_Fridge": ("prop", ("H", 190)),
-    "Crew_CRTTV": ("prop", ("M", 55)),
-    "Crew_Oilskin": ("prop", ("H", 110)),
-    "Bridge_Telegraph": ("prop", ("H", 115)),
-    "Bridge_CaptainChair": ("prop", ("H", 140)),
-    "Bridge_ChartTable": ("prop", ("M", 150)),
-    "Engine_PipeManifold": ("prop", ("M", 180)),
-    "Engine_FuelPump": ("prop", ("M", 120)),
-    "Engine_GaugePanel": ("prop", ("M", 90)),
     "Engine_Turbocharger": ("prop", ("M", 170)),
-    "Hold_LabTerminal": ("prop", ("H", 130)),
-    "Hold_CryoUnit": ("prop", ("H", 210)),
-    "Hold_CoveredCar": ("big", ("L", 440)),
-    "Hold_CoffeeSack": ("prop", ("M", 75)),
-    "Escape_LifeVest": ("prop", ("M", 55)),
-    "Crew_WallShrine": ("prop", ("H", 60)),
-    "Crew_CoffeePot": ("prop", ("H", 22)),
-    "Crew_DuffelBag": ("prop", ("M", 80)),
     "Crew_Accordion": ("prop", ("M", 45)),
-    "Bridge_VHFRadio": ("prop", ("M", 30)),
-    "Engine_ShaftBearing": ("prop", ("H", 130)),
-    "Hold_HazmatSuit": ("prop", ("H", 180)),
-    "Gear_WatchCap": ("held", ("L", 25)),
-    "Gear_HardHat": ("held", ("L", 29)),
-    "Coast_LifeboatWreck": ("big", ("L", 850)),
-    "Coast_TrawlerWreck": ("big", ("L", 1800)),
-    "Coast_OutboardMotor": ("prop", ("H", 130)),
-    "Coast_IceChest": ("prop", ("M", 110)),
-    "Coast_LighthouseLamp": ("prop", ("H", 130)),
-    "Coast_Buggy": ("big", ("L", 340)),
     "Coast_NetPile": ("prop", ("M", 180)),
     "Coast_FlareGun": ("held", ("L", 24)),
     "Port_TractorTruck": ("big", ("L", 580)),
@@ -294,13 +308,6 @@ PLANNED = {
     "Favela_BarberChair": ("prop", ("H", 120)),
     "Favela_ArcadeCabinet": ("prop", ("H", 175)),
     "Favela_Barbecue": ("prop", ("H", 105)),
-    "Gear_ManpackRadio": ("held", ("H", 45)),
-    "Coast_PatrolTruck": ("big", ("L", 500)),
-    "Coast_FishingHut": ("big", ("H", 340)),
-    "Coast_RowBoat": ("big", ("L", 380)),
-    "Coast_SeaRock": ("prop", ("H", 260)),
-    "Coast_RockSlab": ("prop", ("M", 320)),
-    "Coast_Bunker": ("big", ("L", 520)),
     "Coast_CoveredBoat": ("big", ("L", 540)),
     "Coast_JetSki": ("prop", ("L", 300)),
     "Coast_QuadBike": ("prop", ("L", 210)),

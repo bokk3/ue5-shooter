@@ -2771,7 +2771,7 @@ void UMainMenuWidget::PlayTacticalFeedbackSound(bool bIsClick)
 	}
 }
 
-namespace { void OpenMission(UUserWidget* Widget, const FFPSMissionInfo& Mission); }
+namespace { void OpenMission(UUserWidget* Widget, const FFPSMissionInfo& Mission, bool bContinue = false); }
 
 void UMainMenuWidget::NativeConstruct()
 
@@ -3012,7 +3012,7 @@ namespace
 	}
 
 	/** Starts a single-player mission, with the loadout from the save game. */
-	void OpenMission(UUserWidget* Widget, const FFPSMissionInfo& Mission)
+	void OpenMission(UUserWidget* Widget, const FFPSMissionInfo& Mission, bool bContinue)
 	{
 		UFPSCampaignSave& Save = UFPSCampaignSave::Get();
 		Save.LastMission = Mission.Id;
@@ -3022,7 +3022,7 @@ namespace
 			PC->SetInputMode(FInputModeGameOnly());
 			PC->bShowMouseCursor = false;
 		}
-		FPSMissionTravel::OpenMission(Widget, Mission.GetMap());
+		FPSMissionTravel::OpenMission(Widget, Mission.GetMap(), bContinue);
 	}
 }
 
@@ -3261,7 +3261,7 @@ TSharedRef<SWidget> UMainMenuWidget::RebuildWidget()
 					+ SWidgetSwitcher::Slot()                                            // 6: Single player
 					[
 						SAssignNew(CampaignPanel, SFPSCampaignPanel)
-						.OnPlay_Lambda([this](const FFPSMissionInfo& Mission) { OpenMission(this, Mission); })
+						.OnPlay_Lambda([this](const FFPSMissionInfo& Mission, bool bContinue) { OpenMission(this, Mission, bContinue); })
 						.OnLoadout_Lambda([this](EFPSLoadoutSlot Chosen)
 						{
 							LoadoutPanel->SelectSlot(Chosen);
