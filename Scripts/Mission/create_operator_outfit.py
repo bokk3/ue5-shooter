@@ -1,4 +1,4 @@
-"""UE (headless): clothes for the operator body: M_Outfit with MI_Outfit_Combat (player) and MI_Outfit_Militia (guards).
+"""UE (headless): clothes for the operator body: M_Outfit with MI_Outfit_Combat (player), MI_Outfit_Militia (guards) and MI_Outfit_Civilian (Tomé).
 
   .\\Scripts\\run_ue_python.ps1 -Script Scripts\\Mission\\create_operator_outfit.py -Tag Outfit
 
@@ -219,4 +219,8 @@ instance("MI_Outfit_Combat", {}, {})
 instance("MI_Outfit_Militia", {"PlainTop": 1, "PlainLegs": 1, "Stripe": 1, "OpenFace": 0.0},
          {"TorsoColor": (0.30, 0.035, 0.030), "StripeColor": (0.045, 0.040, 0.040), "TrouserColor": (0.055, 0.075, 0.120), "GloveColor": (0.30, 0.17, 0.11),
           "BootColor": (0.16, 0.15, 0.14), "HoodColor": (0.030, 0.030, 0.034), "GearColor": (0.05, 0.035, 0.022)})
+# Tomé: a light shirt, bare face and hands, so you never shoot at him by mistake.
+instance("MI_Outfit_Civilian", {"PlainTop": 1, "PlainLegs": 1, "OpenFace": 1.0},
+         {"TorsoColor": (0.62, 0.55, 0.40), "TrouserColor": (0.10, 0.095, 0.085), "GloveColor": (0.30, 0.17, 0.11), "SkinColor": (0.30, 0.17, 0.11),
+          "BootColor": (0.14, 0.09, 0.05), "HoodColor": (0.30, 0.17, 0.11), "GearColor": (0.085, 0.08, 0.07)})
 log("done")

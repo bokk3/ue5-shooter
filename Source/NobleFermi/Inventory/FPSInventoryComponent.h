@@ -30,6 +30,9 @@ public:
 	/** Replaces everything you carry, with full ammo. Call it for your own character, or on the server. */
 	void UseLoadout(const FFPSLoadout& NewLoadout);
 
+	/** Server: nothing in the hands at all. A loadout always has at least a pistol. */
+	void Disarm();
+
 	bool HasLoadout() const { return Loadout.Items.Num() > 0; }
 
 	AFPSWeaponBase* GetWeapon(int32 SlotIndex) const { return WeaponSlots.IsValidIndex(SlotIndex) ? WeaponSlots[SlotIndex].Get() : nullptr; }

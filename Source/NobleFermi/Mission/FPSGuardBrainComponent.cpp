@@ -1,10 +1,12 @@
 #include "Mission/FPSGuardBrainComponent.h"
 #include "BodyMechanics/FPSHumanBones.h"
+#include "Mission/FPSCompanion.h"
 #include "Mission/FPSMissionActors.h"
 #include "Mission/FPSMissionPlayerComponent.h"
 #include "Mission/FPSMissionSetPieces.h"
 #include "Mission/FPSSniperLaserComponent.h"
 #include "Character/FPSCharacter.h"
+#include "Combat/FPSFermiDecoyActor.h"
 #include "Combat/FPSHealthComponent.h"
 #include "Weapons/FPSWeaponBase.h"
 #include "Components/CapsuleComponent.h"
@@ -38,6 +40,8 @@ namespace
 	constexpr float SniperHolds = 0.55f;       // then it stands still: step aside
 	constexpr float SniperRests = 1.7f;
 	constexpr float SniperReach = 20000.0f;
+	constexpr float NotFooled = 420.0f;        // you stand next to him: no decoy helps
+	constexpr float CompanionWeight = 1.6f;    // he goes for players first
 }
 
 UFPSGuardBrainComponent::UFPSGuardBrainComponent()
@@ -128,12 +132,18 @@ void UFPSGuardBrainComponent::PickTarget(const AFPSCharacter* Guard, float Delta
 			Players.Add(Player);
 		}
 	}
+	const UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld());
+	const AFPSCharacter* Along = Other && Other->IsAlong() && !Other->IsDown() ? Other->GetPerson() : nullptr;
+	if (Along)
+	{
+		Players.Add(Other->GetPerson());
+	}
 	// The nearest one in sight, and not a different one every half second.
 	AFPSCharacter* Best = nullptr;
 	float BestScore = 0.0f;
 	for (AFPSCharacter* Player : Players)
 	{
-		float Score = FVector::Dist(Guard->GetActorLocation(), Player->GetActorLocation()) * (Player == Target.Get() ? 0.7f : 1.0f);
+		float Score = FVector::Dist(Guard->GetActorLocation(), Player->GetActorLocation()) * (Player == Target.Get() ? 0.7f : 1.0f) * (Player == Along ? CompanionWeight : 1.0f);
 		if (Players.Num() > 1 && !CanSee(Guard, Player))
 		{
 			Score += 10000.0f;
@@ -155,11 +165,16 @@ void UFPSGuardBrainComponent::HandlePing(const FFPSRadarPing& Ping)
 {
 	const AFPSCharacter* Guard = GetGuard();
 	const AFPSCharacter* Source = Cast<AFPSCharacter>(Ping.SourceActor.Get());
+	const float Distance = Guard ? FVector::Dist(Guard->GetActorLocation(), Ping.WorldLocation) : 0.0f;
+	if (Guard && !Guard->IsDead() && Ping.bIsGunfire && Distance < GunshotFight && Cast<AFPSFermiDecoyActor>(Ping.SourceActor.Get()))
+	{
+		Alert(Ping.WorldLocation, false);  // somebody is shooting over there
+		return;
+	}
 	if (!Guard || Guard->IsDead() || !Source || Source->IsTacticalBot())
 	{
 		return;
 	}
-	const float Distance = FVector::Dist(Guard->GetActorLocation(), Ping.WorldLocation);
 	if (Ping.bIsGunfire && Distance < GunshotHearing)
 	{
 		Alert(Ping.WorldLocation, Distance < GunshotFight);
@@ -439,6 +454,10 @@ void UFPSGuardBrainComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		}
 	}
 	PickTarget(Guard, DeltaTime);
+	if (TickBait(Guard, DeltaTime))
+	{
+		return;
+	}
 	AFPSCharacter* Player = FindPlayer();
 	UpdateSenses(Guard, Player, DeltaTime);
 
@@ -583,6 +602,57 @@ void UFPSGuardBrainComponent::StopShooting(AFPSCharacter* Guard)
 		NumShooting = FMath::Max(0, NumShooting - 1);
 		Guard->StopFire();
 	}
+}
+
+bool UFPSGuardBrainComponent::TickBait(AFPSCharacter* Guard, float DeltaTime)
+{
+	const AActor* Decoy = bSniper ? nullptr : Guard->GetBaitDecoy();
+	if (const AFPSCharacter* Player = Decoy ? FindPlayer() : nullptr; Player && FVector::Dist(Player->GetActorLocation(), Guard->GetActorLocation()) < NotFooled && CanSee(Guard, Player))
+	{
+		Decoy = nullptr;
+	}
+	if (!Decoy)
+	{
+		if (bBaited)
+		{
+			// It is gone. He walks over to see what that was.
+			bBaited = false;
+			StopShooting(Guard);
+			State = EFPSGuardState::Search;
+			Detection = 0.35f;
+			TimeSeen = TimeUnseen = StuckTimer = 0.0f;
+			WaitTimer = FMath::FRandRange(0.6f, 1.4f);
+		}
+		return false;
+	}
+	if (!bBaited)
+	{
+		bBaited = true;
+		StopShooting(Guard);
+		ShootTimer = FMath::FRandRange(0.15f, 0.4f);
+		UE_LOG(LogTemp, Log, TEXT("[Mission] %s falls for the decoy"), *Guard->GetBotCallsign());
+	}
+	LastKnown = Decoy->GetActorLocation();
+	bSeesPlayer = false;
+	const FVector Chest = LastKnown + FVector(0.0f, 0.0f, 25.0f);
+	FaceTowards(Guard, Chest, 10.0f, DeltaTime);
+	ShootTimer -= DeltaTime;
+	if (bShooting)
+	{
+		if (ShootTimer <= 0.0f)
+		{
+			StopShooting(Guard);
+			ShootTimer = FMath::FRandRange(0.35f, 0.7f);
+		}
+	}
+	else if (ShootTimer <= 0.0f && NumShooting < MaxShooting && FVector::DotProduct(Guard->GetBotAimRotation().Vector(), (Chest - Guard->GetBotEyeLocation()).GetSafeNormal()) > 0.97f)
+	{
+		bShooting = true;
+		++NumShooting;
+		ShootTimer = FMath::FRandRange(0.3f, 0.6f);
+		Guard->StartFire();
+	}
+	return true;
 }
 
 void UFPSGuardBrainComponent::TellPlayers(const FString& Text) const

@@ -50,6 +50,7 @@ Without the sample content the operator does not work. [Scripts/ThirdPartyConten
 | `L_Mission_CargaNegra` | Mission two | `Scripts/Mission/create_carga_negra.py` |
 | `L_Mission_BaiaBrava` | Mission three | `Scripts/Mission/create_baia_brava.py`. The ground: `bay.py` (shape), `make_coast.py` (plain Python), `import_coast.py` (in Unreal) |
 | `L_Mission_FerroVelho` | Mission four | `Scripts/Mission/create_ferro_velho.py`. Models that are not there yet are replaced by `port()`; run it again after importing them |
+| `L_Mission_RochaVelha` | Mission five | `Scripts/Mission/create_rocha_velha.py`, with the houses from `favela_kit.py`. Missing models are replaced by `fav()` |
 | `L_Mission_SetPieces` | Small test ship with every set piece | `Scripts/Mission/create_set_piece_test.py` |
 | `L_Range` | Shooting range and climbing course. The project's default map | `Scripts/create_range_map.py` |
 | `L_AssetGallery` | Every imported model at real size | `Scripts/Trellis/` |
@@ -103,6 +104,9 @@ and healing are in `UFPSMissionPlayerComponent`. The last checkpoint is in `UFPS
 | `AFPSMissionAtmosphere`, `AFPSMissionRoom` | Light, fog, rain, sound and music per place |
 | `FPSMissionSetPieces.h` | Door, steam, sound, ship motion; water that rises, waves and pushes; `AFPSMissionFind`, something to take with E, for a Collect zone or just hidden. With `UseSeconds` it is a target to hold E on, with `StaySeconds` one you have to stay near; each finished target is a checkpoint |
 | `AFPSMissionCrane`, `AFPSMissionBlast` (`FPSMissionMachines.h`) | A crane that carries a container to and fro, or drops it once (`DropEvent`, then `LandedEvent`); a row of explosions with smoke for the rest of the mission |
+| `AFPSMissionCompanion`, `UFPSCompanionComponent` (`FPSCompanion.h`) | Someone who comes along: follows in your footsteps, ducks, waits on [H], bleeds for 30 seconds and can be helped up. A zone with `bNeedsCompanion` waits for him |
+| `AFPSMissionHelicopter` | Flies from station to station on events; a station with `bHunts` searches, and shoots once it has seen you long enough. Roofs and smoke hide you |
+| `AFPSMissionLines` | Spoken lines: event, delay, speaker, text |
 | `AFPSMissionRoute` | The way the test bot walks |
 | `FFPSMissionInfo` (`FPSMissionList`) | The eight missions as the menu shows them. A mission lights up when its level exists. `OnlyGun` and `FirstFind`: start with one pistol, and take this rifle from the first body (event `Armed`) |
 | `UFPSCampaignSave` | `Saved/SaveGames/Campaign.sav`: the loadout, finished missions and best times. `-unattended` runs use `CampaignTest` |

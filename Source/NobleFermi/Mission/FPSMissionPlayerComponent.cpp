@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Inventory/FPSInventoryComponent.h"
 #include "Mission/FPSCampaignSave.h"
+#include "Mission/FPSCompanion.h"
 #include "Mission/FPSMissionActors.h"
 #include "Mission/FPSMissionGameState.h"
 #include "Mission/FPSMissionSetPieces.h"
@@ -134,7 +135,15 @@ void UFPSMissionPlayerComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		Rifle->bIsSuppressed = true;
 	}
 
-	if (bUsing && State && State->IsGoalInReach(Operator))
+	const UFPSCompanionComponent* Other = bUsing ? UFPSCompanionComponent::Find(GetWorld()) : nullptr;
+	if (Other && Other->CanBeHelpedBy(Operator))
+	{
+		if (UFPSOperatorAnimInstance* Anim = UFPSOperatorAnimInstance::Get(Operator))
+		{
+			Anim->ReachFor(Other->GetPerson()->GetActorLocation() - FVector(0.0f, 0.0f, 50.0f));
+		}
+	}
+	else if (bUsing && State && State->IsGoalInReach(Operator))
 	{
 		if (UFPSOperatorAnimInstance* Anim = UFPSOperatorAnimInstance::Get(Operator))
 		{
@@ -184,6 +193,12 @@ void UFPSMissionPlayerComponent::ReadKeys(AFPSCharacter& Operator, APlayerContro
 		}
 	}
 
+	const UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld());
+	if (Other && Other->IsAlong() && Player.WasInputKeyJustPressed(EKeys::H))
+	{
+		ServerCallCompanion();
+	}
+
 	const bool bHeld = Player.IsInputKeyDown(EKeys::E) || bAutoUse;
 	if (bHeld != bUsing)
 	{
@@ -192,9 +207,9 @@ void UFPSMissionPlayerComponent::ReadKeys(AFPSCharacter& Operator, APlayerContro
 	}
 
 	UsePrompt.Reset();
-	if (State->IsGoalInReach(&Operator))
+	if (State->IsGoalInReach(&Operator) || (Other && Other->CanBeHelpedBy(&Operator)))
 	{
-		return;  // a goal in reach has the key
+		return;  // a goal in reach has the key, and so has somebody who is down
 	}
 	if (AFPSMissionFind* Find = AFPSMissionFind::FindUsable(GetWorld(), Operator.GetActorLocation(), Player.GetControlRotation().Vector()))
 	{
@@ -247,6 +262,18 @@ void UFPSMissionPlayerComponent::ServerUseDoor_Implementation(AFPSMissionDoor* D
 		MulticastReach(Door->GetHandPoint(Operator->GetActorLocation()));
 		Door->Use();
 	}
+}
+
+void UFPSMissionPlayerComponent::ServerCallCompanion_Implementation()
+{
+	AFPSCharacter* Operator = GetOperator();
+	UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld());
+	if (!Other || !Operator || Operator->IsDead() || Other->IsDown())
+	{
+		return;
+	}
+	Other->Call(Operator);
+	ShowToast(Other->GetCompanionName() + (Other->GetState() == EFPSCompanionState::Waiting ? TEXT(" WAITS HERE") : TEXT(" FOLLOWS YOU")));
 }
 
 void UFPSMissionPlayerComponent::Take(AFPSMissionFind& Find)

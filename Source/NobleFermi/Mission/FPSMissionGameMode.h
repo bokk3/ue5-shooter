@@ -5,6 +5,7 @@
 #include "FPSMissionGameMode.generated.h"
 
 class AFPSMissionAtmosphere;
+class AFPSMissionCompanion;
 class AFPSMissionGuardSpawn;
 class AFPSMissionRoute;
 class AFPSMissionZone;
@@ -40,7 +41,15 @@ public:
 	/** Wakes guards, level pieces (tags Remove: and Show:) and set pieces that wait for this event. */
 	void RaiseEvent(FName Event);
 
+	/** Somebody to bring along, standing at this place and waiting to be spoken to. */
+	AFPSCharacter* SpawnCompanion(const AFPSMissionCompanion& Place);
+
+	/** Everybody who lives goes back to the last checkpoint, and the guards calm down. */
+	void BackToCheckpoint(const FString& Why);
+
 private:
+	void CalmGuards();
+
 	void EnterZone(int32 NewZone);
 
 	/** Goes on from the checkpoint in the save game. False when there is none for this mission. */

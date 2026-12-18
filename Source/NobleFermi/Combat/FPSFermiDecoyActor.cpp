@@ -3,11 +3,16 @@
 #include "Combat/FPSBallisticTracer.h"
 #include "Radar/FPSRadarSubsystem.h"
 #include "Character/FPSCharacter.h"
+#include "Inventory/FPSInventoryComponent.h"
+#include "Weapons/FPSWeaponBase.h"
 #include "UI/FPSHUDWidget.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
@@ -36,37 +41,8 @@ AFPSFermiDecoyActor::AFPSFermiDecoyActor()
 	HologramMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HologramMesh->SetCastShadow(false);
 
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> BaseMaleFinder(TEXT("/Game/Characters/BaseMale/SK_BaseMale.SK_BaseMale"));
-	if (BaseMaleFinder.Succeeded())
-	{
-		HologramMesh->SetSkeletalMesh(BaseMaleFinder.Object);
-	}
-
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> SprintFinder(TEXT("/Game/Characters/BaseMale/Animations/Anim_BaseMale_Sprint.Anim_BaseMale_Sprint"));
-	if (SprintFinder.Succeeded())
-	{
-		AnimSprint = SprintFinder.Object;
-	}
-
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunFinder(TEXT("/Game/Characters/BaseMale/Animations/Anim_BaseMale_Run.Anim_BaseMale_Run"));
-	if (RunFinder.Succeeded())
-	{
-		AnimRun = RunFinder.Object;
-	}
-
-	HologramAK47Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HologramAK47Mesh"));
-	HologramAK47Mesh->SetupAttachment(HologramMesh, TEXT("hand_r"));
-	HologramAK47Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	HologramAK47Mesh->SetCastShadow(false);
-	HologramAK47Mesh->SetRelativeLocation(FVector::ZeroVector);
-	HologramAK47Mesh->SetRelativeRotation(FRotator::ZeroRotator);
-
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> AK47Finder(TEXT("/Game/Characters/BaseMale/SM_AK47.SM_AK47"));
-	if (AK47Finder.Succeeded())
-	{
-		HologramAK47Mesh->SetStaticMesh(AK47Finder.Object);
-	}
-
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HologramFinder(TEXT("/Game/NobleFermi/Mission/Materials/MI_Mis_Hologram.MI_Mis_Hologram"));
+	HologramMaterial = HologramFinder.Object;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BaseMatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 
@@ -90,68 +66,9 @@ void AFPSFermiDecoyActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (HologramMesh)
+	if (AFPSCharacter* Model = Cast<AFPSCharacter>(GetOwner()))
 	{
-		if (!HologramMesh->GetSkeletalMeshAsset())
-		{
-			if (USkeletalMesh* LoadedMesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/BaseMale/SK_BaseMale.SK_BaseMale")))
-			{
-				HologramMesh->SetSkeletalMesh(LoadedMesh);
-			}
-		}
-
-		if (!AnimSprint)
-		{
-			AnimSprint = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/BaseMale/Animations/Anim_BaseMale_Sprint.Anim_BaseMale_Sprint"));
-		}
-		if (!AnimRun)
-		{
-			AnimRun = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/BaseMale/Animations/Anim_BaseMale_Run.Anim_BaseMale_Run"));
-		}
-
-		UAnimSequence* ActiveAnim = AnimRun ? AnimRun : AnimSprint;
-		if (ActiveAnim)
-		{
-			HologramMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-			HologramMesh->SetAnimation(ActiveAnim);
-			HologramMesh->SetPlayRate(1.25f);
-			HologramMesh->Play(true);
-		}
-
-		// Configure glowing phosphor-green / cyan holographic look on SK_BaseMale
-		if (!HologramMesh->GetMaterial(0))
-		{
-			if (UMaterialInterface* BaseBodyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Characters/BaseMale/Materials/M_Operator_BaseBody.M_Operator_BaseBody")))
-			{
-				HologramMesh->SetMaterial(0, BaseBodyMat);
-			}
-		}
-		UMaterialInstanceDynamic* HoloMID = HologramMesh->CreateDynamicMaterialInstance(0);
-		if (HoloMID)
-		{
-			HoloMID->SetVectorParameterValue(TEXT("CamoColorPrimary"), FLinearColor(0.0f, 0.95f, 0.72f, 1.0f));
-			HoloMID->SetVectorParameterValue(TEXT("CamoColorSecondary"), FLinearColor(0.0f, 0.45f, 0.38f, 1.0f));
-			HoloMID->SetVectorParameterValue(TEXT("CamoColorTertiary"), FLinearColor(0.15f, 1.0f, 0.88f, 1.0f));
-			HoloMID->SetVectorParameterValue(TEXT("TorsoColor"), FLinearColor(0.0f, 0.82f, 0.65f, 1.0f));
-			HoloMID->SetVectorParameterValue(TEXT("SkinTone"), FLinearColor(0.05f, 0.92f, 0.78f, 1.0f));
-			HoloMID->SetVectorParameterValue(TEXT("GearColor"), FLinearColor(0.0f, 0.60f, 0.52f, 1.0f));
-			HoloMID->SetScalarParameterValue(TEXT("RoughnessBase"), 0.25f);
-		}
-	}
-
-	if (HologramAK47Mesh)
-	{
-		if (!HologramAK47Mesh->GetStaticMesh())
-		{
-			if (UStaticMesh* LoadedAK = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Characters/BaseMale/SM_AK47.SM_AK47")))
-			{
-				HologramAK47Mesh->SetStaticMesh(LoadedAK);
-			}
-		}
-		const FName DecoyAttach = (HologramMesh && HologramMesh->DoesSocketExist(TEXT("weapon_r"))) ? FName(TEXT("weapon_r")) : FName(TEXT("hand_r"));
-		HologramAK47Mesh->AttachToComponent(HologramMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, DecoyAttach);
-		HologramAK47Mesh->SetRelativeLocation(FVector::ZeroVector);
-		HologramAK47Mesh->SetRelativeRotation(FRotator::ZeroRotator);
+		CopyLook(*Model);
 	}
 
 	if (BaseEmitterRing)
@@ -160,6 +77,96 @@ void AFPSFermiDecoyActor::BeginPlay()
 		{
 			RingMID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.0f, 1.2f, 0.95f, 1.0f));
 		}
+	}
+}
+
+void AFPSFermiDecoyActor::CopyLook(AFPSCharacter& Model)
+{
+	USkeletalMeshComponent* Body = Model.GetMesh();
+	if (!Body || !Body->GetSkeletalMeshAsset())
+	{
+		return;
+	}
+	// The gear and the gun are static meshes. MI_Mis_Hologram drew them in the engine's grey stand-in in the game (a copy of it
+	// made only for static meshes too), while the body glowed and the ring, BasicShapeMaterial, showed fine. Until that is solved
+	// the gear is solid light in the ring's material.
+	UMaterialInstanceDynamic* GearLight = nullptr;
+	if (UMaterialInterface* Ring = BaseEmitterRing ? BaseEmitterRing->GetMaterial(0) : nullptr)
+	{
+		GearLight = UMaterialInstanceDynamic::Create(Ring->GetBaseMaterial(), this);
+		GearLight->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.0f, 1.2f, 0.95f, 1.0f));
+	}
+	auto MakeOfLight = [](UMeshComponent& Mesh, UMaterialInterface* Light)
+	{
+		for (int32 Slot = 0; Light && Slot < Mesh.GetNumMaterials(); ++Slot)
+		{
+			Mesh.SetMaterial(Slot, Light);
+		}
+	};
+
+	HologramMesh->SetSkeletalMesh(Body->GetSkeletalMeshAsset());
+	HologramMesh->SetRelativeScale3D(Body->GetComponentScale());
+	MakeOfLight(*HologramMesh, HologramMaterial);
+
+	// The same gear and the same gun, at the same place on the same bone. The relative transform carries the scale too, whatever
+	// scale the bones of this body have.
+	auto CopyPart = [&](const UStaticMeshComponent& Part, const FName Bone)
+	{
+		if (!Part.GetStaticMesh() || !Part.IsVisible())
+		{
+			return;
+		}
+		UStaticMeshComponent* Copy = NewObject<UStaticMeshComponent>(this);
+		Copy->SetStaticMesh(Part.GetStaticMesh());
+		Copy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Copy->SetCastShadow(false);
+		Copy->SetupAttachment(HologramMesh, Bone);
+		Copy->SetRelativeTransform(Part.GetComponentTransform().GetRelativeTransform(Body->GetSocketTransform(Bone)));
+		MakeOfLight(*Copy, GearLight ? GearLight : HologramMaterial.Get());  // before it is registered: the render side must not prepare it with the old materials first
+		Copy->RegisterComponent();
+	};
+	TInlineComponentArray<UStaticMeshComponent*> Parts(&Model);
+	for (const UStaticMeshComponent* Part : Parts)
+	{
+		if (Part->GetAttachParent() == Body && !Part->GetAttachSocketName().IsNone())
+		{
+			CopyPart(*Part, Part->GetAttachSocketName());
+		}
+	}
+	AFPSWeaponBase* Gun = Model.InventoryComponent ? Model.InventoryComponent->GetActiveWeapon() : nullptr;
+	if (Gun)
+	{
+		TInlineComponentArray<UStaticMeshComponent*> GunParts(Gun);
+		for (const UStaticMeshComponent* Part : GunParts)
+		{
+			CopyPart(*Part, TEXT("hand_r"));
+		}
+	}
+
+	if (UAnimSequence* Run = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/UEFN_Mannequin/Animations/Lyra/Locomotion/Rifle/MM_Rifle_Jog_Fwd.MM_Rifle_Jog_Fwd")))
+	{
+		HologramMesh->PlayAnimation(Run, true);
+		HologramMesh->Stop();
+		HologramMesh->SetComponentTickEnabled(false);  // RunInPlace does it
+		RunInPlace();
+	}
+}
+
+void AFPSFermiDecoyActor::RunInPlace()
+{
+	// In this animation the hips cover the distance and the root stays behind, so the body would run away from its actor.
+	// We set the time ourselves and move the mesh back by exactly the distance covered, also at the moment the loop starts again.
+	constexpr float Covers = 990.0f;
+	UAnimSingleNodeInstance* Player = HologramMesh->GetSingleNodeInstance();
+	const float Length = Player ? Player->GetLength() : 0.0f;
+	if (Length > 0.0f)
+	{
+		const float Covered = FMath::Fmod(ElapsedTime * DecoySprintSpeed, Covers);
+		HologramMesh->SetPosition(Covered / Covers * Length, false);
+		HologramMesh->SetRelativeLocation(FVector(-Covered * HologramMesh->GetRelativeScale3D().X, 0.0f, -96.0f));
+		// Work the pose out now: a frame later it would no longer fit the place of the mesh.
+		HologramMesh->TickAnimation(0.0f, false);
+		HologramMesh->RefreshBoneTransforms();
 	}
 }
 
@@ -206,6 +213,8 @@ void AFPSFermiDecoyActor::Tick(float DeltaTime)
 		Destroy();
 		return;
 	}
+
+	RunInPlace();
 
 	UWorld* World = GetWorld();
 	if (!World) return;

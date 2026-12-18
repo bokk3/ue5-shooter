@@ -278,6 +278,19 @@ spec("Coast_SeaRock", "prop", ("H", 260))
 spec("Coast_RockSlab", "prop", ("M", 320))
 spec("Coast_Bunker", "big", ("L", 520))
 
+# 11 Container port (mission four)
+spec("Port_ScrapPile", "big", ("M", 500))
+spec("Port_CrushedCar", "big", ("L", 430), note="an ordinary old saloon car, not crushed")
+spec("Port_DumpTruck", "big", ("L", 760))
+spec("Port_TractorTruck", "big", ("L", 760))
+spec("Port_ReachStacker", "big", ("L", 700), fwd="+X", note="a lorry with a crane arm")
+spec("Port_CraneCab", "big", ("H", 240), fwd="+X")
+spec("Port_BlastWall", "prop", ("H", 300), note="160 cm wide")
+spec("Port_FuelTank", "big", ("L", 560))
+spec("Port_ServerRack", "prop", ("H", 200))
+spec("Gear_HeavyHelmet", "held", ("H", 45), note="with a neck guard below it")
+spec("Gear_HeavyVest", "held", ("H", 100), note="with a plate hanging from it")
+
 # Missions two to eight (Docs/MISSION_2_ASSETS.md, MISSIONS_3_TO_5_ASSETS.md, MISSIONS_6_TO_8_ASSETS.md): kind and real size.
 # Nothing reads this: once a model has been rendered and checked, turn its row into a spec() above with the facing the
 # render shows, and delete it here.
@@ -287,14 +300,8 @@ PLANNED = {
     "Crew_Accordion": ("prop", ("M", 45)),
     "Coast_NetPile": ("prop", ("M", 180)),
     "Coast_FlareGun": ("held", ("L", 24)),
-    "Port_TractorTruck": ("big", ("L", 580)),
-    "Port_ReachStacker": ("big", ("L", 1100)),
     "Port_ScrapBale": ("prop", ("M", 120)),
-    "Port_ScrapPile": ("big", ("M", 500)),
-    "Port_CraneCab": ("big", ("H", 240)),
-    "Port_ServerRack": ("prop", ("H", 200)),
     "Port_WeighBooth": ("big", ("H", 260)),
-    "Gear_HeavyHelmet": ("held", ("H", 32)),
     "Port_SiteOffice": ("big", ("L", 600)),
     "Port_CarCrusher": ("big", ("L", 600)),
     "Port_GrabClaw": ("prop", ("H", 220)),
@@ -333,11 +340,6 @@ PLANNED = {
     "Coast_WhaleSkull": ("prop", ("M", 240)),
     "Coast_HandLamp": ("held", ("L", 24)),
     "Gear_BoonieHat": ("held", ("L", 33)),
-    "Port_FuelTank": ("big", ("L", 560)),
-    "Port_BlastWall": ("prop", ("H", 300)),
-    "Port_DumpTruck": ("big", ("L", 760)),
-    "Port_CrushedCar": ("prop", ("L", 430)),
-    "Gear_HeavyVest": ("held", ("H", 78)),
     "Port_Excavator": ("big", ("L", 780)),
     "Port_Tugboat": ("big", ("L", 1900)),
     "Port_ShipPropeller": ("prop", ("M", 260)),

@@ -73,6 +73,19 @@ void UFPSInventoryComponent::UseLoadout(const FFPSLoadout& NewLoadout)
 	}
 }
 
+void UFPSInventoryComponent::Disarm()
+{
+	ActiveWeapon = nullptr;
+	for (TObjectPtr<AFPSWeaponBase>& Weapon : WeaponSlots)
+	{
+		if (IsValid(Weapon))
+		{
+			Weapon->Destroy();
+		}
+		Weapon = nullptr;
+	}
+}
+
 void UFPSInventoryComponent::ServerUseLoadout_Implementation(const FFPSLoadout& NewLoadout)
 {
 	UseLoadout(NewLoadout);

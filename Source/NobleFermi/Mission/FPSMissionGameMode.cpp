@@ -1,8 +1,10 @@
 #include "Mission/FPSMissionGameMode.h"
 #include "Mission/FPSCampaignSave.h"
+#include "Mission/FPSCompanion.h"
 #include "Mission/FPSGuardBrainComponent.h"
 #include "Mission/FPSGuardLampComponent.h"
 #include "Mission/FPSMissionActors.h"
+#include "Mission/FPSMissionHelicopter.h"
 #include "Mission/FPSMissionSetPieces.h"
 #include "Mission/FPSSniperLaserComponent.h"
 #include "Mission/FPSMissionGameState.h"
@@ -120,6 +122,10 @@ void AFPSMissionGameMode::BeginPlay()
 				Player->TeleportTo(Start->GetActorLocation(), Start->GetActorRotation());
 				Player->GetController()->SetControlRotation(Start->GetActorRotation());
 			}
+			if (UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld()))
+			{
+				Other->BringTo(Player);
+			}
 		}
 	}
 }
@@ -207,14 +213,90 @@ void AFPSMissionGameMode::FinishRestartPlayer(AController* NewPlayer, const FRot
 	const TArray<AFPSCharacter*> Living = GetLivingPlayers();
 	if (Living.Num() == 0 || (Living.Num() == 1 && Living[0] == Player))
 	{
-		for (AFPSCharacter* Guard : Guards)
+		CalmGuards();
+		if (UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld()))
 		{
-			if (UFPSGuardBrainComponent* Brain = Guard ? Guard->FindComponentByClass<UFPSGuardBrainComponent>() : nullptr)
+			Other->BringTo(Player);
+		}
+	}
+}
+
+void AFPSMissionGameMode::CalmGuards()
+{
+	for (AFPSCharacter* Guard : Guards)
+	{
+		if (UFPSGuardBrainComponent* Brain = Guard ? Guard->FindComponentByClass<UFPSGuardBrainComponent>() : nullptr)
+		{
+			Brain->ResetToPost();
+		}
+	}
+}
+
+void AFPSMissionGameMode::BackToCheckpoint(const FString& Why)
+{
+	UE_LOG(LogTemp, Log, TEXT("[Mission] %s, back to checkpoint %d"), *Why, CurrentZone);
+	GoalTimer = 0.0f;
+	GetFacts()->SetGoalClock(0.0f, false);
+	const TArray<AFPSCharacter*> Players = GetLivingPlayers();
+	for (AFPSCharacter* Player : Players)
+	{
+		if (const AActor* Start = ChoosePlayerStart(Player->GetController()))
+		{
+			Player->TeleportTo(Start->GetActorLocation(), Start->GetActorRotation());
+			Player->GetController()->SetControlRotation(Start->GetActorRotation());
+		}
+		if (UFPSMissionPlayerComponent* Own = Player->FindComponentByClass<UFPSMissionPlayerComponent>())
+		{
+			Own->ShowToast(Why);
+		}
+	}
+	CalmGuards();
+	if (UFPSCompanionComponent* Other = Players.Num() > 0 ? UFPSCompanionComponent::Find(GetWorld()) : nullptr)
+	{
+		Other->BringTo(Players[0]);
+	}
+}
+
+AFPSCharacter* AFPSMissionGameMode::SpawnCompanion(const AFPSMissionCompanion& Place)
+{
+	UClass* PersonClass = BotPawnClass ? *BotPawnClass : AFPSCharacter::StaticClass();
+	const FTransform Transform(FRotator(0.0f, Place.GetActorRotation().Yaw, 0.0f), Place.GetActorLocation());
+	AFPSCharacter* Person = GetWorld()->SpawnActorDeferred<AFPSCharacter>(PersonClass, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (!Person)
+	{
+		return nullptr;
+	}
+	if (Person->HealthComponent)
+	{
+		Person->HealthComponent->MaxHealth = 100000.0f;  // UFPSCompanionComponent counts what he can take
+		Person->HealthComponent->MaxShield = 0.0f;
+	}
+	if (Person->WearableComponent)
+	{
+		Person->WearableComponent->DefaultWearables.Reset();
+		for (const FString& Name : Place.Outfit)
+		{
+			if (UFPSWearableDefinition* Item = UFPSWearableComponent::FindDefinition(Name))
 			{
-				Brain->ResetToPost();
+				Person->WearableComponent->DefaultWearables.Add(Item);
 			}
 		}
 	}
+	Person->FinishSpawning(Transform);
+	Person->SpawnDefaultController();
+	Person->InitializeAsTacticalBot(0, Place.CompanionName, EFPSPlayerTeam::Alpha);
+	Person->SetExternalBotBrain(true);
+	Person->WearOutfit(EFPSOperatorOutfit::Civilian);
+	Person->SetBotAimRotation(Transform.Rotator());
+	if (Person->InventoryComponent)
+	{
+		Person->InventoryComponent->Disarm();
+	}
+	UFPSCompanionComponent* Brain = NewObject<UFPSCompanionComponent>(Person, TEXT("Companion"));
+	Brain->RegisterComponent();
+	Brain->Setup(Place);
+	UE_LOG(LogTemp, Log, TEXT("[Mission] %s is at %s"), *Place.CompanionName, *Person->GetActorLocation().ToCompactString());
+	return Person;
 }
 
 void AFPSMissionGameMode::RaiseEvent(FName Event)
@@ -508,7 +590,8 @@ void AFPSMissionGameMode::UpdateGuards(float DeltaSeconds)
 			bFight |= Brain->GetState() == EFPSGuardState::Combat;
 		}
 	}
-	GetFacts()->SetAlarm(Detection, bFight);
+	const float FromAbove = AFPSMissionHelicopter::GetDetection(GetWorld());
+	GetFacts()->SetAlarm(FMath::Max(Detection, FromAbove), bFight || FromAbove >= 1.0f);
 
 	const TArray<AFPSCharacter*> Players = GetLivingPlayers();
 	for (int32 Index = Corpses.Num() - 1; Index >= 0; --Index)
@@ -850,7 +933,8 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 	{
 		AFPSMissionFind* Find = Player->IsDead() ? nullptr : AFPSMissionFind::FindUsable(GetWorld(), Player->GetActorLocation(), FVector::ZeroVector);
 		const bool bTarget = Find && Find->IsTarget();
-		Own->bAutoUse = GetFacts()->IsGoalInReach(Player) || bTarget;
+		const UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld());
+		Own->bAutoUse = GetFacts()->IsGoalInReach(Player) || bTarget || (Other && Other->CanBeHelpedBy(Player));
 		if (Find && !bTarget)
 		{
 			Own->Take(*Find);
@@ -997,6 +1081,11 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 	if (Target)
 	{
 		PC->SetControlRotation((Target->GetActorLocation() + FVector(0.0f, 0.0f, 25.0f) - Eye).Rotation());
+		if (BestDistance > 500.0f && GetFacts()->AllowsDecoy() && !Player->IsFermiDecoyActive() && Player->GetFermiDecoyCooldownRemaining() <= 0.0f)
+		{
+			Player->TriggerFermiEchoOrQuantumSwap();
+			UE_LOG(LogTemp, Log, TEXT("[MissionPlay] sends the decoy at %s, %.0f m"), *Target->GetBotCallsign(), BestDistance * 0.01f);
+		}
 		Player->StartADS();
 		if (ShotTimer <= -0.45f)
 		{
@@ -1024,7 +1113,25 @@ void AFPSMissionGameMode::TickAutoPlay(float DeltaSeconds)
 	// Wait at a goal; otherwise walk the route, but never past the zone a goal holds us in.
 	const AFPSMissionZone* Zone = FindZone(CurrentZone);
 	FVector Goal;
-	if (!bGoalDone && Zone && Zone->Goal != EFPSMissionGoal::Collect && FVector::Dist2D(Here, Zone->GoalPoint) < 900.0f)
+	bool bGoalInSight = !bGoalDone && Zone && Zone->Goal != EFPSMissionGoal::Collect && FVector::Dist2D(Here, Zone->GoalPoint) < 900.0f;
+	if (bGoalInSight)
+	{
+		// Not straight at a wall when it is inside a house: follow the route around to the door first.
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(MissionPlayGoal), false, Player);
+		bGoalInSight = !GetWorld()->LineTraceSingleByChannel(Hit, Here, Zone->GoalPoint, ECC_Visibility, Params) || FVector::Dist(Hit.ImpactPoint, Zone->GoalPoint) < 200.0f
+			|| Zone->Goal == EFPSMissionGoal::HoldOut;
+	}
+	if (const UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld()); Other && Other->IsDown())
+	{
+		Goal = Other->GetPerson()->GetActorLocation();
+		if (FVector::Dist(Here, Goal) < 120.0f)
+		{
+			StuckTimer = 0.0f;
+			return;  // getting him up
+		}
+	}
+	else if (bGoalInSight)
 	{
 		Goal = Zone->GoalPoint;
 		if (FVector::Dist2D(Here, Goal) < 170.0f)

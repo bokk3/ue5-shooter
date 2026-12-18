@@ -65,6 +65,16 @@ def port(name, x, y, floor, yaw=0.0, instead=None, size=None, material=CONCRETE,
         return a
 
 
+def blast_wall(x, y, yaw):
+    """Two segments side by side: one is only 160 cm wide."""
+    if not have("Port_BlastWall"):
+        return port("Port_BlastWall", x, y, 0, yaw, size=(40, 320, 300))
+    import math
+    a = math.radians(yaw)
+    for side in (-79, 79):
+        port("Port_BlastWall", x - math.sin(a) * side, y + math.cos(a) * side, 0, yaw)
+
+
 def ramp(x0, x1, y0, y1, z0, z1, material=STEEL):
     """A steel plate to walk up."""
     import math
@@ -216,13 +226,13 @@ for a, b, c, d in ((9250, 9890, Y0, Y0 + 8), (9250, 9890, Y1 - 8, Y1), (9250, 92
     box(a, b, c, d, UP + 45, UP + 50, YELLOW, "Rail", "Metal")
     keep_out(a, b, c, d, UP, UP + 130)
 box(9880, 9890, Y0, Y1, UP, UP + 100, YELLOW, "Barrier", "Metal", tags=["Remove:CraneLanded"])  # nobody walks off before the bridge is there
-port("Port_CraneCab", 9560, Y0 + 130, UP, 90, size=(190, 180, 230), material=YELLOW, climb=False)
+port("Port_CraneCab", 9560, Y0 + 130, UP, 90, size=(190, 180, 230), material=YELLOW, climb=False, scale=0.85)
 target("Crane", (9560, Y0 + 300, UP + 105), "CONTAINER DROPPED", "TAKE THE CONTROLS", 2, seconds=4, marker="CRANE")
 light((9560, Y0 + 330, UP + 260), WARM, 0.8, 900, name="CabLight")
 
 BRIDGE = (10210, -2000)
 TRUCK = UP - H
-port("Port_TractorTruck", BRIDGE[0], BRIDGE[1], 0, 0, instead="Coast_PatrolTruck", climb=False)
+port("Port_TractorTruck", BRIDGE[0] + (105 if have("Port_TractorTruck") else 0), BRIDGE[1], 0, 0, instead="Coast_PatrolTruck", climb=False)
 crane("Bridge", (BRIDGE[0], 900, 0), (BRIDGE[0], BRIDGE[1], TRUCK), "Container20_Red", 900, 1640, yaw=0, steel=YELLOW, drop_event="Found_Crane", landed_event="CraneLanded")
 for side in (-160, 160):
     box(BRIDGE[0] + side - 22, BRIDGE[0] + side + 22, SOUTH + 200, 1500, 1660, 1730, YELLOW, "CraneBeam", "Metal")
@@ -308,7 +318,7 @@ for x in (7000, 10400, 13000):
     prop("UtilityPole_Wires", x, 2600, 0, 90, climb=False)
 
 # ============================================================================================================== 3: the yard
-port("Port_BlastWall", 13420, 800, 0, 0, size=(40, 320, 300))
+blast_wall(13420, 800, 0)
 prop("TacticalTable", 13300, 800, 0, 90, climb=False)
 static(mesh("SM_RuggedLaptop"), (13300, 800, 92), 180, "Detonator", collide=False)
 #                     a wall is never further than a sprint from the last one, and always square to the man on the tower
@@ -317,7 +327,7 @@ SNIPER = (16750, 2550, 620.0)
 import math
 for x, y in SHADOWS:
     yaw = math.degrees(math.atan2(SNIPER[1] - y, SNIPER[0] - x))
-    port("Port_BlastWall", x, y, 0, yaw, size=(40, 320, 300))
+    blast_wall(x, y, yaw)
 for x, y, yaw in ((14400, 900, 10), (15500, 500, 80), (16400, 300, 150)):
     port("Port_CrushedCar", x, y, 0, yaw, instead="Car_RustedHatchback")
 port("Port_DumpTruck", 14800, -2350, 0, 5, instead="MilitaryJeep")
@@ -471,6 +481,7 @@ camera("Shot17_Smoke", (12900, 1900, 180), 178, 12, raises=["Blast"], wait=9)
 camera("Shot18_Tower", (15900, 1300, 170), 55, 18)
 camera("Shot19_View", (16500, 2500, SNIPER[2] + 165), 215, -10, wait=14)
 camera("Shot20_Gate", (17200, -300, 170), 4, 3)
+camera("Shot21_Heavy", (17900, -100, 150), 0, -6, raises=["Zone4"], wait=1.5)
 
 if missing:
     unreal.log(f"[{TAG}] stand-ins for: {', '.join(sorted(missing))}")

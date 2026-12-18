@@ -71,6 +71,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
 	FName DoneEvent;
 
+	/** The goal waits until the one you bring along (UFPSCompanionComponent) is there too. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission")
+	bool bNeedsCompanion = false;
+
 	bool Contains(const FVector& WorldPoint, float Scale = 1.0f) const;
 };
 

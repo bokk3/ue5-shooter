@@ -25,7 +25,8 @@ UENUM(BlueprintType)
 enum class EFPSOperatorOutfit : uint8
 {
 	Combat,  // combat shirt, trousers, gloves, balaclava; follows SetOperatorCamo
-	Militia  // mission guards: dark jacket, jeans, bandana
+	Militia,  // mission guards: dark jacket, jeans, bandana
+	Civilian  // somebody you help: light shirt, bare face and hands
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCharacterCombatAccoladeSignature, const FString&, AccoladeName, int32, GoldReward);
@@ -588,6 +589,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "FPS Character|Tactical Bot")
 	bool IsBaitedByDecoy() const;
+
+	/** The decoy this bot falls for, or null. */
+	AActor* GetBaitDecoy() const;
 
 	UFUNCTION(BlueprintPure, Category = "FPS Character|Tactical Bot")
 	float GetBaitedRemainingRatio() const { return FMath::Clamp(BaitedRemainingTimer / 2.5f, 0.0f, 1.0f); }

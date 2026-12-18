@@ -33,14 +33,14 @@ ITEMS = {
     "Goggles":              ("Head", "Goggles",              S.EYES,  "head", (8, 0, 9), (0, 0, 0), [], None),
     "ShootingGlasses":      ("Head", "ShootingGlasses",      S.EYES,  "head", (5, 0, 9), (0, 0, 0), [], None),
     "GasMask":              ("Head", "GasMask",              S.FACE,  "head", (9, 0, 5), (0, 0, 0), [S.EYES], None),
-    "HeavyHelmet":          (PORT, "Gear_HeavyHelmet",       S.HEAD,  "head", (2, 0, 8), (0, 0, 0), [S.HEAD_TOP, S.EYES, S.FACE], None),
+    "HeavyHelmet":          (PORT, "Gear_HeavyHelmet",       S.HEAD,  "head", (4, 0, 3), (0, 0, 0), [S.HEAD_TOP, S.EYES, S.FACE], None),
     # Torso
     "PlateCarrier":         ("Torso", "PlateCarrier",        S.TORSO, "spine_03", (2, 0, 13), (0, 0, 0), [], None),
     "ChestRig":             ("Torso", "ChestRig",            S.TORSO, "spine_03", (8, 0, 10), (0, 0, 0), [], None),
     "AssaultBackpack":      ("Torso", "AssaultBackpack",     S.BACK,  "spine_03", (-17, 0, 6), (0, 0, 0), [], None),
     "ManpackRadio":         (COAST, "Gear_ManpackRadio",     S.BACK,  "spine_03", (-21, 0, 6), (180, 0, 0), [], None),
     "Radio":                ("Torso", "Radio",               S.BACK_RADIO, "spine_03", (-16, -10, 14), (0, 0, 0), [], None),
-    "HeavyVest":            (PORT, "Gear_HeavyVest",         S.TORSO, "spine_03", (3, 0, 10), (0, 0, 0), [], None),
+    "HeavyVest":            (PORT, "Gear_HeavyVest",         S.TORSO, "spine_03", (-3, 0, -15), (0, 0, 0), [], None),
     # Limbs: one definition per side, same mesh.
     "KneePad_L":            ("Limbs", "KneePad",  S.KNEE_L,  "calf_l", (8, 0, -2), (0, 0, 0), [], None),
     "KneePad_R":            ("Limbs", "KneePad",  S.KNEE_R,  "calf_r", (8, 0, -2), (0, 0, 0), [], None),

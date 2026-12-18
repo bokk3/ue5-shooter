@@ -82,6 +82,9 @@ private:
 	void TickCombat(AFPSCharacter* Guard, AFPSCharacter* Player, float DeltaTime);
 	void StopShooting(AFPSCharacter* Guard);
 
+	/** Falls for a decoy: true as long as he shoots at that instead of at you. Afterwards he has lost you. */
+	bool TickBait(AFPSCharacter* Guard, float DeltaTime);
+
 	/** The radio man: true as long as he is busy calling. */
 	bool TickCall(AFPSCharacter* Guard, const AFPSCharacter* Player, float DeltaTime);
 	void TellPlayers(const FString& Text) const;
@@ -126,6 +129,7 @@ private:
 	float SteadyLeft = 0.0f;  // no new stagger until this is over
 
 	bool bShooting = false;
+	bool bBaited = false;
 	float ShootTimer = 0.0f;
 	float ReactionTimer = 0.0f;
 	float StrafeTimer = 0.0f;

@@ -8,13 +8,13 @@
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 class UCapsuleComponent;
-class UAnimSequence;
+class AFPSCharacter;
 class AFPSFermiTimeBubble;
 
 /**
  * "Fermi Echo" Acoustic Hologram Decoy & Quantum Phase-Swap Partner Actor
  * Deployed via [Q] key. Spawns an autonomous phosphor-green/cyan holographic clone
- * of the 21-bone SK_BaseMale operator holding SM_AK47 that sprints forward at 620 cm/s,
+ * of its owner, with the same body, gear and gun, that sprints forward at 620 cm/s,
  * fires simulated unsuppressed bursts every 0.45s to bait enemy radar,
  * shatters with a bright cyan flash when hit to triangulate the shooter for 3.0s,
  * and executes mid-air Quantum Momentum Swapping on second [Q] tap.
@@ -42,16 +42,7 @@ public:
 	TObjectPtr<USkeletalMeshComponent> HologramMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fermi Echo|Components")
-	TObjectPtr<UStaticMeshComponent> HologramAK47Mesh;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fermi Echo|Components")
 	TObjectPtr<UStaticMeshComponent> BaseEmitterRing;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Fermi Echo|Animations")
-	TObjectPtr<UAnimSequence> AnimSprint;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Fermi Echo|Animations")
-	TObjectPtr<UAnimSequence> AnimRun;
 
 	/** Sprinting velocity of the autonomous hologram clone (cm/s) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Fermi Echo|Tuning")
@@ -92,4 +83,12 @@ private:
 	TObjectPtr<AFPSFermiTimeBubble> SecondaryBubble;
 
 	void FireAcousticBurst();
+
+	/** Looks like its owner does now, made of light. */
+	void CopyLook(AFPSCharacter& Model);
+	void RunInPlace();
+
+	/** Loaded with the class, so that its shaders are ready before the first decoy. Made by import_mission_assets.py, step "hologram". */
+	UPROPERTY()
+	TObjectPtr<class UMaterialInterface> HologramMaterial;
 };

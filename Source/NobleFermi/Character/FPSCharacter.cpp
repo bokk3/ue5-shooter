@@ -18,6 +18,7 @@
 #include "BodyMechanics/FPSBodyMechanicsComponent.h"
 #include "Weapons/FPSWeaponBase.h"
 #include "Weapons/FPSWeaponDataAsset.h"
+#include "Mission/FPSMissionGameState.h"
 #include "Mission/FPSMissionSetPieces.h"
 #include "Multiplayer/FPSPlayerState.h"
 #include "Economy/FPSEconomySubsystem.h"
@@ -802,7 +803,7 @@ void AFPSCharacter::AttachOperatorHelmet()
 	const USkeletalMesh* BodyMesh = MeshComp ? MeshComp->GetSkeletalMeshAsset() : nullptr;
 	UStaticMesh* HelmetAsset = OperatorHelmetMesh.IsNull() ? nullptr : OperatorHelmetMesh.LoadSynchronous();
 	const bool bWearsHeadItem = WearableComponent && WearableComponent->IsSlotWorn(EFPSWearableSlot::Head);
-	if (!BallisticHelmetMesh || !BodyMesh || !HelmetAsset || bWearsHeadItem)
+	if (!BallisticHelmetMesh || !BodyMesh || !HelmetAsset || bWearsHeadItem || Outfit == EFPSOperatorOutfit::Civilian)
 	{
 		if (BallisticHelmetMesh) { BallisticHelmetMesh->SetVisibility(false); BallisticHelmetMesh->SetHiddenInGame(true); }
 		return;
@@ -1602,6 +1603,12 @@ void AFPSCharacter::TriggerFermiEchoOrQuantumSwap()
 
 	UWorld* World = GetWorld();
 	if (!World)
+	{
+		return;
+	}
+
+	// In the campaign you get these one at a time.
+	if (const AFPSMissionGameState* Mission = AFPSMissionGameState::Get(this); Mission && !(IsFermiDecoyActive() ? Mission->AllowsSwap() : Mission->AllowsDecoy()))
 	{
 		return;
 	}
@@ -3275,6 +3282,11 @@ bool AFPSCharacter::IsBaitedByDecoy() const
 	return bIsTacticalBot && !bIsDead && BaitedRemainingTimer > 0.0f && BaitedDecoyTarget.IsValid();
 }
 
+AActor* AFPSCharacter::GetBaitDecoy() const
+{
+	return IsBaitedByDecoy() ? BaitedDecoyTarget.Get() : nullptr;
+}
+
 void AFPSCharacter::SetBotAimRotation(const FRotator& NewAim)
 {
 	BotAimRotation = NewAim.GetNormalized();
@@ -3508,6 +3520,7 @@ void AFPSCharacter::WearOutfit(EFPSOperatorOutfit NewOutfit)
 	}
 	const TCHAR* Path = NewOutfit == EFPSOperatorOutfit::Militia
 		? TEXT("/Game/NobleFermi/Characters/Outfit/MI_Outfit_Militia.MI_Outfit_Militia")
+		: NewOutfit == EFPSOperatorOutfit::Civilian ? TEXT("/Game/NobleFermi/Characters/Outfit/MI_Outfit_Civilian.MI_Outfit_Civilian")
 		: TEXT("/Game/NobleFermi/Characters/Outfit/MI_Outfit_Combat.MI_Outfit_Combat");
 	UMaterialInterface* Cloth = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Cloth)
@@ -3518,12 +3531,16 @@ void AFPSCharacter::WearOutfit(EFPSOperatorOutfit NewOutfit)
 	Outfit = NewOutfit;
 	Body->SetMaterial(0, Cloth);
 	SetOperatorCamo(LastCamoIndex);
+	if (Outfit == EFPSOperatorOutfit::Civilian)
+	{
+		AttachOperatorHelmet();  // takes it off again
+	}
 }
 
 void AFPSCharacter::SetOperatorCamo(uint8 CamoIndex)
 {
 	LastCamoIndex = CamoIndex;
-	if (!GetMesh() || Outfit == EFPSOperatorOutfit::Militia) return;
+	if (!GetMesh() || Outfit != EFPSOperatorOutfit::Combat) return;
 
 	UMaterialInstanceDynamic* BodyMID = Cast<UMaterialInstanceDynamic>(GetMesh()->GetMaterial(0));
 	if (!BodyMID)

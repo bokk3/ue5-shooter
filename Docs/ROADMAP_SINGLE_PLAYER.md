@@ -55,7 +55,8 @@ Checked in the code, the logs and the pictures on 14 December 2026.
 | Mission one, Maré Escura | Playable from start to end: 7 legs, 23 guards down, checkpoints, night vision, boat out |
 | Mission two, Carga Negra | Built: `L_Mission_CargaNegra`, ten legs, 35 guards, 57 of 60 models. The bot finishes it; the owner has not played it yet |
 | Mission three, Baía Brava | First version: `L_Mission_BaiaBrava`, seven legs, 24 guards, 13 new models. The bot finishes it; the owner has not played it yet |
-| Mission four, Ferro Velho | First version: `L_Mission_FerroVelho`, five legs, 29 guard spawns, stand-ins for its 13 own models. The bot finishes it; the owner has not played it yet |
+| Mission four, Ferro Velho | First version: `L_Mission_FerroVelho`, five legs, 29 guard spawns, 11 of its 13 first models in, stand-ins for the scrap bale and the weigh booth. The bot finishes it; the owner has not played it yet |
+| Mission five, Rocha Velha | First version: `L_Mission_RochaVelha`, seven legs, Tomé who comes along, a helicopter that hunts, the decoy, stand-ins for its 20 own models. The bot finishes it; the owner has not played it yet |
 | Movement | Motion matching from Epic's Game Animation Sample |
 | Weapon handling | 11 weapons with Lyra animations for holding, aiming, firing, reloading and throwing |
 | Guards | Patrol, search and fight; see in a cone, hear shots and footsteps, warn each other, open doors |
@@ -138,9 +139,11 @@ learns from the last.
   coast road and the sunrise. The bot finished it (206 seconds, 24 guards down, 1 death). Still missing: radio lines, the core's pulse, gulls, the drive itself (the mission ends at the wheel).
 - [x] **Ferro Velho, first version** (17 December 2026): a container maze under two working cranes, three targets in any order (charge on the
   tanks, a dropped container that becomes a bridge, a server you have to stay with), a blast, a sniper with a laser and an armoured heavy at
-  the gate. The bot finished it (230 seconds, 27 guards down, 3 deaths). Still missing: its 13 models (asked for, the Asset Studio's generator was
-  offline), radio lines, and a look at the sniper's laser by a person.
-- [ ] **Rocha Velha**
+  the gate. The bot finished it (230 seconds, 27 guards down, 3 deaths). Eleven of its first 13 models are in (the scrap bale and the
+  weigh booth are being made again). Still missing: radio lines, and a look at the sniper's laser by a person.
+- [x] **Rocha Velha, first version** (17 December 2026): a hill town at midday, a house that turns out to be a trap, Tomé, who follows, ducks,
+  waits when told ([H]) and can be helped up, the decoy ([Q]), a run over the roofs, a helicopter that sees, loses and shoots, tyre smoke on the
+  football pitch, and a van at the bottom. The bot finished it twice (126 seconds without dying, 136 seconds with 2 deaths). Still missing: its 20 models (stand-ins now), and a person who plays it.
 
 **Done when** missions 1 to 5 play in a row and the clocks of a first-time player add up to 35 minutes or more. Release **0.6.0**.
 
@@ -246,9 +249,9 @@ or into `level_kit.py`.
 | **C3** | **Menu. Done** | SINGLE PLAYER is the first row: eight missions with picture, story, best time and deaths (`SFPSCampaignPanel`). LOADOUT picks what you carry: two large guns, a pistol, a blade, one frag, one flashbang (`SFPSLoadoutPanel`) |
 | **C4** | **Difficulty** | Three levels that change how fast guards notice you, how well they aim, how many shoot at once and how much ammo you find. Not how many bullets they take |
 | **C5** | **Briefing** | Twenty to thirty seconds: the level's own tour cameras, a few lines of text, skip with a key. No Sequencer needed |
-| **C6** | **Radio lines** | A line of text with a speaker, an optional sound and an event that starts it. Placed from the map script |
+| **C6** | **Radio lines. Built in mission five** | A line of text with a speaker and an event that starts it (`AFPSMissionLines`), placed from the map script. Still to add: the lines of missions one to four, and sound |
 | **C7** | **Text that can be translated** | New mission text goes in as `FText` from string tables, so Dutch and English can both exist later |
-| **C8** | **Fermi abilities unlock with the story** | None in missions 1 and 2, the dive from 3, the decoy from 5, the phase-swap from 7. Replays have everything ([decision 3](#12-open-decisions)) |
+| **C8** | **Fermi abilities unlock with the story. Decoy and swap built** | None in missions 1 and 2, the dive from 3, the decoy from 5, the phase-swap from 7. Replays have everything ([decision 3](#12-open-decisions)) |
 
 ### New objectives
 
@@ -258,7 +261,7 @@ or into `level_kit.py`.
 | Find a number of things | 3 | In any order, with a counter |
 | Several goals in any order | 4 | Built: `target()` in `level_kit.py`. The next leg opens when all are done |
 | Place a charge, get clear, blow it up | 4 | Built: `target()` and `blast()` |
-| Bring someone along | 5 | The companion follows, ducks, and waits when told. Cannot be left behind or die from one mistake |
+| Bring someone along | 5 | Built (`AFPSMissionCompanion`). The companion follows, ducks, and waits when told. Cannot be left behind or die from one mistake |
 | Stop it in time | 6 | Something moves along a path. Missing it ends in a checkpoint, not a fail screen |
 | Switch between two versions of a room | 7 | Uses the `Show:` and `Remove:` tags and the room moods that exist |
 
@@ -275,7 +278,7 @@ Guards do not need to be cleverer in general. They need to be different from eac
 | Radio man | 3 | Choose: he calls for help unless you get him first |
 | Sniper | 4 | Built. Leave the open: a visible beam and a glint before he fires |
 | Heavy | 4 | Built. Aim: slow, armoured, his helmet has to come off first |
-| Helicopter | 5 | Hide from its light. Cannot be shot down; in mission 8 it can |
+| Helicopter | 5 | Built. Hide under a roof or in smoke: it hunts by day here, with a light later. Cannot be shot down; in mission 8 it can |
 | Grenadier | 6 | Leave your cover |
 | Echo soldier | 7 | Work out which one is real: he sends out his own decoy |
 
@@ -470,4 +473,5 @@ In this order, once `feat/campaign` exists. Each fits in one session.
    and mission one by the bot. Expect things to tune. Then the stairs (A15).
 9. **Carga Negra. Built**, and playable from the menu. The owner still has to play it.
 10. **Baía Brava. First version built**, the same.
-11. **Ferro Velho. First version built**, the same, with stand-ins for its models. Next: those models, then Rocha Velha.
+11. **Ferro Velho. First version built**, the same, with stand-ins for its models.
+12. **Rocha Velha. First version built**, the same. Next: the 20 models of mission five, then Pista 9.

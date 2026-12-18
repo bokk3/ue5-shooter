@@ -11,7 +11,7 @@ class AFPSMissionFind;
 class USpotLightComponent;
 
 /**
- * A player's operator in a mission: the keys on top of the operator's own (E use, F light, N night vision, and Enter and
+ * A player's operator in a mission: the keys on top of the operator's own (E use, F light, N night vision, H for who you bring along, and Enter and
  * Backspace on the win screen), the light, and healing. AFPSMissionGameMode puts one on every player's operator.
  *
  * Keys are read on the player's own PC and ask the server. The light replicates, because guards and other players see it.
@@ -58,6 +58,10 @@ private:
 
 	UFUNCTION(Server, Reliable)
 	void ServerTake(AFPSMissionFind* Find);
+
+	/** Wait here, or come along. */
+	UFUNCTION(Server, Reliable)
+	void ServerCallCompanion();
 
 	/** The hand on the door, for the other players. */
 	UFUNCTION(NetMulticast, Unreliable)

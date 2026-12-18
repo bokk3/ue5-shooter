@@ -7,7 +7,9 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Inventory/FPSLoadout.h"
 #include "Mission/FPSCampaignSave.h"
+#include "Mission/FPSCompanion.h"
 #include "Mission/FPSMissionActors.h"
+#include "Mission/FPSMissionLines.h"
 #include "Mission/FPSMissionList.h"
 #include "Mission/FPSMissionPlayerComponent.h"
 #include "Mission/FPSMissionSetPieces.h"
@@ -20,10 +22,32 @@
 
 const FName AFPSMissionGameState::ArmedEvent(TEXT("Armed"));
 const FName AFPSMissionGameState::SniperRifleEvent(TEXT("SniperRifle"));
+const FName AFPSMissionGameState::DecoyEvent(TEXT("Decoy"));
 
 namespace MissionState
 {
 	constexpr float DetectionSteps = 50.0f;
+	constexpr int32 DecoyMission = 5;
+	constexpr int32 SwapMission = 7;
+	constexpr float DecoyHintAfter = 6.0f;
+
+	bool IsFinished(const FFPSMissionInfo& Mission)
+	{
+		const FFPSMissionRecord* Record = UFPSCampaignSave::Get().FindRecord(Mission.Id);
+		return Record && Record->TimesFinished > 0;
+	}
+}
+
+bool AFPSMissionGameState::AllowsDecoy() const
+{
+	const FFPSMissionInfo* Mission = FFPSMissionInfo::FindByWorld(GetWorld());
+	return !Mission || Mission->Number > MissionState::DecoyMission || HasHappened(DecoyEvent) || MissionState::IsFinished(*Mission);
+}
+
+bool AFPSMissionGameState::AllowsSwap() const
+{
+	const FFPSMissionInfo* Mission = FFPSMissionInfo::FindByWorld(GetWorld());
+	return !Mission || Mission->Number >= MissionState::SwapMission || MissionState::IsFinished(*Mission);
 }
 
 void AFPSMissionGameState::BeginPlay()
@@ -251,6 +275,18 @@ AFPSMissionZone* AFPSMissionGameState::FindZone(int32 Index) const
 
 bool AFPSMissionGameState::IsGoalInReach(const AFPSCharacter* Operator) const
 {
+	return IsAtGoal(Operator) && !IsCompanionMissing();
+}
+
+bool AFPSMissionGameState::IsCompanionMissing() const
+{
+	const AFPSMissionZone* Zone = FindZone(Leg.Zone);
+	const UFPSCompanionComponent* Other = Zone && Zone->bNeedsCompanion ? UFPSCompanionComponent::Find(GetWorld()) : nullptr;
+	return Other && Other->IsAlong() && (Other->IsDown() || !Other->IsNear(Zone->GoalPoint, CompanionRange));
+}
+
+bool AFPSMissionGameState::IsAtGoal(const AFPSCharacter* Operator) const
+{
 	const AFPSMissionZone* Zone = Leg.bGoalDone || HasWon() ? nullptr : FindZone(Leg.Zone);
 	return Zone && Zone->Goal == EFPSMissionGoal::Interact && Operator && !Operator->IsDead()
 		&& FVector::Dist(Operator->GetActorLocation(), Zone->GoalPoint) < InteractRange;
@@ -358,7 +394,62 @@ FFPSMissionView AFPSMissionGameState::GetView(const APlayerController* Viewer) c
 			View.ToastAge = Own->GetToastAge();
 		}
 	}
+	for (const FFPSMissionEvent& Event : Events)
+	{
+		const float Age = float(Time - Event.At) - MissionState::DecoyHintAfter;
+		if (Event.Name == DecoyEvent && Age >= 0.0f && Age < View.ToastAge)
+		{
+			View.Toast = TEXT("[Q]  SENDS YOUR DECOY  //  THEY SHOOT AT IT, NOT AT YOU");
+			View.ToastAge = Age;
+		}
+	}
+	AddCompanion(View, Operator);
+	AddWords(View);
 	return View;
+}
+
+void AFPSMissionGameState::AddCompanion(FFPSMissionView& View, const AFPSCharacter* Operator) const
+{
+	const UFPSCompanionComponent* Other = UFPSCompanionComponent::Find(GetWorld());
+	if (!Other || !Other->IsAlong() || HasWon())
+	{
+		return;
+	}
+	View.bHasCompanion = true;
+	View.bCompanionDown = Other->IsDown();
+	View.CompanionPoint = Other->GetMarkerPoint();
+	View.CompanionText = Other->GetStatus();
+	if (Other->CanBeHelpedBy(Operator))
+	{
+		View.GoalPrompt = TEXT("GET ") + Other->GetCompanionName() + TEXT(" UP");
+		View.GoalProgress = Other->GetHelpProgress();
+	}
+	else if (IsAtGoal(Operator) && IsCompanionMissing())
+	{
+		View.UsePrompt = TEXT("WAIT FOR ") + Other->GetCompanionName();
+	}
+}
+
+void AFPSMissionGameState::AddWords(FFPSMissionView& View) const
+{
+	double Newest = -1.0;
+	for (TActorIterator<AFPSMissionLines> It(GetWorld()); It; ++It)
+	{
+		for (const FFPSMissionLine& Line : It->Lines)
+		{
+			const FFPSMissionEvent* Event = Events.FindByPredicate([&Line](const FFPSMissionEvent& One) { return One.Name == Line.Event; });
+			const double From = Event ? Event->At + Line.Delay : 0.0;
+			const double Age = Now() - From;
+			if (Event && Age >= 0.0 && Age < Line.Seconds && From > Newest)
+			{
+				Newest = From;
+				View.Speaker = Line.Speaker.ToString();
+				View.Words = Line.Text.ToString();
+				View.WordsAge = float(Age);
+				View.WordsSeconds = Line.Seconds;
+			}
+		}
+	}
 }
 
 void AFPSMissionGameState::AddTargets(FFPSMissionView& View, const AFPSCharacter* Operator) const

@@ -16,6 +16,7 @@ namespace MissionHud
 	const FLinearColor White(0.92f, 0.95f, 0.96f, 1.0f);
 	const FLinearColor Amber(1.0f, 0.66f, 0.18f, 1.0f);
 	const FLinearColor Red(1.0f, 0.16f, 0.12f, 1.0f);
+	const FLinearColor Friend(0.35f, 0.85f, 1.0f, 1.0f);
 	const FLinearColor Black(0.0f, 0.0f, 0.0f, 1.0f);
 
 	FLinearColor WithAlpha(FLinearColor Color, float Alpha)
@@ -144,6 +145,41 @@ public:
 					Text(FString::Printf(TEXT("%.0f m"), ToMore.Size() / 100.0f), P.X, P.Y + 8.0f * S, Font("Bold", 9), WithAlpha(White, 0.6f), 0.5f, 2);
 				}
 			}
+		}
+
+		// Who you bring along: quiet as long as all is well, and at the edge of the screen when he needs you.
+		if (bPlaying && View.bHasCompanion && PC->PlayerCameraManager)
+		{
+			const FVector ToHim = View.CompanionPoint - PC->PlayerCameraManager->GetCameraLocation();
+			const FRotationMatrix Eye(PC->PlayerCameraManager->GetCameraRotation());
+			const bool bAhead = FVector::DotProduct(ToHim, Eye.GetUnitAxis(EAxis::X)) > 0.0;
+			FVector2D Screen;
+			const bool bOnScreen = bAhead && UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, View.CompanionPoint, Screen, true);
+			const FLinearColor Color = View.bCompanionDown ? Red : Friend;
+			const float Margin = 70.0f * S;
+			if (bOnScreen || View.bCompanionDown)
+			{
+				const bool bRight = FVector::DotProduct(ToHim, Eye.GetUnitAxis(EAxis::Y)) > 0.0;
+				const FVector2f P = bOnScreen ? FVector2f(FMath::Clamp((float)Screen.X, Margin, Size.X - Margin), FMath::Clamp((float)Screen.Y, Margin, Size.Y - Margin))
+					: FVector2f(bRight ? Size.X - Margin : Margin, Size.Y * 0.58f);
+				const float Alpha = View.bCompanionDown ? 0.95f : 0.7f;
+				const float R = 4.0f * S;
+				Lines({ P + FVector2f(-R, -R), P + FVector2f(R, -R), P + FVector2f(0, R), P + FVector2f(-R, -R) }, WithAlpha(Color, Alpha), (View.bCompanionDown ? 2.5f : 1.5f) * S, 2);
+				Text(View.CompanionText, P.X, P.Y - 22.0f * S, Font("Bold", View.bCompanionDown ? 12 : 9), WithAlpha(Color, Alpha), 0.5f, 2);
+				if (ToHim.Size() > 1200.0)
+				{
+					Text(FString::Printf(TEXT("%.0f m"), ToHim.Size() / 100.0), P.X, P.Y + 7.0f * S, Font("Bold", 9), WithAlpha(White, 0.6f), 0.5f, 2);
+				}
+			}
+		}
+
+		// What is said, low on the screen.
+		if (!View.bWon && !View.Words.IsEmpty())
+		{
+			const float Alpha = Envelope(View.WordsAge, 0.2f, View.WordsSeconds - 0.4f, 0.4f);
+			const float Y = Size.Y * 0.90f;
+			Text(View.Speaker, CenterX, Y - 17.0f * S, Font("Bold", 9), WithAlpha(Amber, Alpha * 0.9f), 0.5f, 2);
+			Text(View.Words, CenterX, Y, Font("Regular", 13), WithAlpha(White, Alpha), 0.5f, 2);
 		}
 
 		// Detection, top centre.

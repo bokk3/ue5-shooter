@@ -40,6 +40,16 @@ struct FFPSMissionView
 	int32 Kills = 0;
 	int32 Deaths = 0;
 	float ElapsedSeconds = 0.0f;
+	// Somebody you bring along
+	bool bHasCompanion = false;
+	bool bCompanionDown = false;
+	FVector CompanionPoint = FVector::ZeroVector;
+	FString CompanionText;
+	// What is being said now
+	FString Speaker;
+	FString Words;
+	float WordsAge = 0.0f;
+	float WordsSeconds = 0.0f;
 };
 
 /** Where the mission is. The texts and places belong to the zone in the level, which every PC has. */
@@ -95,6 +105,14 @@ public:
 
 	/** Somebody took the sniper's rifle: from now on it is the second large gun. */
 	static const FName SniperRifleEvent;
+
+	/** You have the decoy from here on ([Q]). */
+	static const FName DecoyEvent;
+	static constexpr float CompanionRange = 900.0f;  // of the goal, for a goal that needs him
+
+	/** The core learns one thing at a time: the decoy in mission five, trading places with it in mission seven. Who finished a mission has it there too. */
+	bool AllowsDecoy() const;
+	bool AllowsSwap() const;
 
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -196,6 +214,12 @@ private:
 
 	/** The targets of a zone: which are left, and how far the one is that you work on. */
 	void AddTargets(FFPSMissionView& View, const AFPSCharacter* Operator) const;
+	void AddCompanion(FFPSMissionView& View, const AFPSCharacter* Operator) const;
+	void AddWords(FFPSMissionView& View) const;
+
+	/** Close to the goal of this zone, whether or not it can be done yet. */
+	bool IsAtGoal(const AFPSCharacter* Operator) const;
+	bool IsCompanionMissing() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UFPSMissionWidget> Screen;

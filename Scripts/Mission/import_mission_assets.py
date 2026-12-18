@@ -1,7 +1,7 @@
 """UE (headless): import the mission's generated art from Saved/MissionArt and build its materials.
 
   .\\Scripts\\run_ue_python.ps1 -Script Scripts\\Mission\\import_mission_assets.py -Tag MissionArt
-  set NF_MISSION_STEPS=textures,materials,meshes,audio   (default: all; use "materials" to rebuild only the materials, "sky" only the sky and the sea, "port" only the paint of mission four)
+  set NF_MISSION_STEPS=textures,materials,meshes,audio   (default: all; use "materials" to rebuild only the materials, "sky" only the sky and the sea, "hologram" only the decoy, "port" only the paint of mission four)
 
 Everything lands in /Game/NobleFermi/Mission. Needs make_layout.py, make_textures.py, make_meshes.py, make_audio.py and make_storm_audio.py first,
 and the favela kit (Scripts/Favela) for the street textures.
@@ -315,6 +315,10 @@ dawn = lerp(dawn, float3(0.060, 0.095, 0.21), smoothstep(0.18, 0.85, up));
 float3 sky = lerp(night, dawn, Dawn * Dawn);
 // A low grey lid instead: day, and no sun to be seen.
 sky = lerp(sky, float3(0.40, 0.43, 0.46) * lerp(1.15, 0.62, sqrt(up)), Grey);
+// Midday: white with heat above the roofs, deep blue overhead. The sun stands where AFPSMissionAtmosphere puts it at Dawn 0.6.
+sky = lerp(sky, lerp(float3(0.66, 0.74, 0.80), float3(0.075, 0.20, 0.50), pow(up, 0.50)), Noon);
+float3 noonSun = normalize(float3(-0.10, 0.66, 0.74));
+float Day = max(Grey, Noon);
 """
 
 
@@ -343,23 +347,27 @@ float c = smoothstep(0.48, 0.78, n) * smoothstep(0.015, 0.22, d.z);
 float3 cell = floor(d * 190);
 float3 q = frac(sin(float3(dot(cell, float3(127.1, 311.7, 74.7)), dot(cell, float3(269.5, 183.3, 246.1)), dot(cell, float3(113.5, 271.9, 124.6)))) * 43758.5453);
 float star = smoothstep(0.30, 0.0, length(frac(d * 190) - 0.2 - 0.6 * q)) * step(0.975, q.x) * (0.4 + q.y) * (0.75 + 0.25 * sin(T * 3 + q.z * 40));
-sky += star * float3(0.55, 0.62, 0.75) * smoothstep(0.05, 0.3, d.z) * (1 - c) * saturate(1 - Dawn * 1.6) * (1 - Grey);
+sky += star * float3(0.55, 0.62, 0.75) * smoothstep(0.05, 0.3, d.z) * (1 - c) * saturate(1 - Dawn * 1.6) * (1 - Day);
 float3 moon = normalize(float3(-0.35, 0.55, 0.62));
 float md = dot(d, moon);
-sky += (smoothstep(0.99935, 0.99955, md) * 1.6 + pow(saturate(md), 900) * 0.18 + pow(saturate(md), 40) * 0.02) * float3(0.75, 0.86, 1.0) * saturate(1 - Dawn * 1.2) * (1 - Grey);
+sky += (smoothstep(0.99935, 0.99955, md) * 1.6 + pow(saturate(md), 900) * 0.18 + pow(saturate(md), 40) * 0.02) * float3(0.75, 0.86, 1.0) * saturate(1 - Dawn * 1.2) * (1 - Day);
 float3 lit = lerp(float3(0.020, 0.030, 0.042), lerp(float3(0.16, 0.13, 0.20), float3(1.5, 0.62, 0.30), az * az), Dawn * Dawn);
 lit = lerp(lit, float3(0.25, 0.27, 0.30), Grey);
+lit = lerp(lit, float3(0.98, 0.97, 0.94), Noon);
 c = lerp(c, smoothstep(0.30, 0.75, n) * smoothstep(0.02, 0.25, d.z), Grey);
 sky = lerp(sky, lit, c * 0.75);
 float3 sun = normalize(float3(1.0, 0.28, 0.035));
 float sd = saturate(dot(d, sun));
-sky += (smoothstep(0.9993, 0.9997, sd) * 9 + pow(sd, 700) * 1.6 + pow(sd, 30) * 0.25) * float3(1.0, 0.55, 0.22) * smoothstep(0.72, 1.0, Dawn) * (1 - Grey);
+sky += (smoothstep(0.9993, 0.9997, sd) * 9 + pow(sd, 700) * 1.6 + pow(sd, 30) * 0.25) * float3(1.0, 0.55, 0.22) * smoothstep(0.72, 1.0, Dawn) * (1 - Day);
+float nd = saturate(dot(d, noonSun));
+sky += (smoothstep(0.9992, 0.9996, nd) * 9 + pow(nd, 500) * 1.2 + pow(nd, 24) * 0.22) * float3(1.0, 0.93, 0.78) * Noon;
 return sky * Strength;
-""", WP=wp, Cam=cam, T=t, Dawn=dawn, UV=cuv, Grey=g.scalar("Grey", 0.0), Strength=g.scalar("Strength", 1.0))
+""", WP=wp, Cam=cam, T=t, Dawn=dawn, UV=cuv, Grey=g.scalar("Grey", 0.0), Noon=g.scalar("Noon", 0.0), Strength=g.scalar("Strength", 1.0))
     g.out(emissive_color=col)
     m = g.done()
     mi("MI_Mis_Sky", m)
     mi("MI_Mis_SkyGrey", m, {"Grey": 1.0})
+    mi("MI_Mis_SkyNoon", m, {"Noon": 1.0})
 
     # Opaque water: cheap, and nobody looks through it at dawn.
     g = Graph("M_Mis_Water", shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
@@ -380,23 +388,49 @@ float3 d = reflect(v, n); d.z = abs(d.z) + 0.01; d = normalize(d);
 """ + SKY_HLSL + """
 float f = 0.03 + 0.97 * pow(1 - saturate(dot(-v, n)), 5);
 float3 deep = lerp(float3(0.0035, 0.008, 0.011), float3(0.020, 0.055, 0.070), Dawn * Dawn);
+deep = lerp(deep, float3(0.012, 0.105, 0.130), Noon);
 float3 c = lerp(deep, sky, f);
 float sd = saturate(dot(d, normalize(float3(1.0, 0.28, 0.06))));
-c += (pow(sd, 220) * 3.0 + pow(sd, 24) * 0.22) * float3(1.0, 0.50, 0.20) * smoothstep(0.6, 1.0, Dawn) * (1 - Grey);
+c += (pow(sd, 220) * 3.0 + pow(sd, 24) * 0.22) * float3(1.0, 0.50, 0.20) * smoothstep(0.6, 1.0, Dawn) * (1 - Day);
 float md = saturate(dot(d, normalize(float3(-0.35, 0.55, 0.62))));
-c += pow(md, 160) * 0.5 * float3(0.7, 0.85, 1.0) * saturate(1 - Dawn * 1.2) * (1 - Grey);
+c += pow(md, 160) * 0.5 * float3(0.7, 0.85, 1.0) * saturate(1 - Dawn * 1.2) * (1 - Day);
+c += (pow(saturate(dot(d, noonSun)), 90) * 1.6) * float3(1.0, 0.95, 0.82) * Noon;
 // Surf running up the beach.
 float shore = WP.x - Shore - (M.b - 0.5) * 420 + sin(WP.y * 0.0021) * 130;
 float wave = frac(shore / 620 + T * 0.09);
 float surf = smoothstep(0.80, 0.97, wave) * smoothstep(1.0, 0.97, wave) * saturate(1 - abs(shore - 250) / 900) * smoothstep(0.25, 0.6, M.r + 0.25 * M.g);
 c = lerp(c, lerp(float3(0.05, 0.065, 0.075), float3(0.75, 0.60, 0.55), Dawn * Dawn), surf * 0.8);
 return c * Strength;
-""", WP=wp, Cam=cam, T=t, Dawn=dawn, M=(foam, "RGB"), Shore=g.scalar("Shore", 26400.0), Grey=g.scalar("Grey", 0.0), Strength=g.scalar("Strength", 1.0))
+""", WP=wp, Cam=cam, T=t, Dawn=dawn, M=(foam, "RGB"), Shore=g.scalar("Shore", 26400.0), Grey=g.scalar("Grey", 0.0), Noon=g.scalar("Noon", 0.0), Strength=g.scalar("Strength", 1.0))
     g.out(emissive_color=col)
     m = g.done()
     mi("MI_Mis_Water", m)
     mi("MI_Mis_River", m, {"Shore": -900000.0})
     mi("MI_Mis_RiverGrey", m, {"Shore": -900000.0, "Grey": 1.0})
+    mi("MI_Mis_WaterNoon", m, {"Noon": 1.0})
+
+
+def hologram():
+    """The decoy's body: the operator made of light, in thin lines from close by. Only for the skinned body: on static meshes the game
+    drew it in the engine's grey stand-in (also as a separate copy for static meshes), so the decoy's gear uses BasicShapeMaterial."""
+    for name, usage in (("Hologram", dict(used_with_skeletal_mesh=True, used_with_nanite=True)),):
+        if eal.does_asset_exist(f"{MAT}/M_Mis_{name}") and os.environ.get("NF_HOLOGRAM_REBUILD") != "1":
+            unreal.log(f"[MissionArt] M_Mis_{name} is there (NF_HOLOGRAM_REBUILD=1 makes it again; rebuilding it crashed in 5.8)")
+            continue
+        hologram_material(name, usage)
+
+
+def hologram_material(name, usage):
+    g = Graph(f"M_Mis_{name}", shading_model=unreal.MaterialShadingModel.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_MASKED, **usage)
+    wp, t, cam = g.node("WorldPosition"), g.node("Time"), g.node("CameraPositionWS")
+    col = g.code(F3, """
+float edge = pow(1 - saturate(dot(normalize(N), normalize(V))), 2);
+float wave = pow(0.5 + 0.5 * sin(WP.z * 0.09 - T * 7), 8);
+return Color * (0.16 + 1.5 * edge + 0.45 * wave) * Strength;
+""", N=g.node("VertexNormalWS"), V=g.node("CameraVectorWS"), WP=wp, T=t, Color=g.vector("Color", 0.04, 1.0, 0.78), Strength=g.scalar("Strength", 1.0))
+    mask = g.code(F1, "return max(step(0.3, frac(WP.z * 0.33 - T * 0.6)), step(700, distance(WP, Cam)));", WP=wp, T=t, Cam=cam)
+    g.out(emissive_color=col, opacity_mask=mask)
+    mi(f"MI_Mis_{name}", g.done())
 
 
 def port():
@@ -411,7 +445,7 @@ def port():
 
 
 def build_materials():
-    for f in (ground, leaf, kit, glass, bark_rock, flame, sky, port):
+    for f in (ground, leaf, kit, glass, bark_rock, flame, sky, hologram, port):
         f()
 
 
@@ -482,7 +516,7 @@ def import_audio():
         log(f"sound {name}")
 
 
-for step, run in (("textures", import_textures), ("materials", build_materials), ("sky", sky), ("port", port), ("meshes", import_meshes), ("audio", import_audio)):
+for step, run in (("textures", import_textures), ("materials", build_materials), ("sky", sky), ("hologram", hologram), ("port", port), ("meshes", import_meshes), ("audio", import_audio)):
     if step in STEPS:
         run()
 log("done")
